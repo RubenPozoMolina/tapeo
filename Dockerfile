@@ -1,94 +1,68 @@
 # Multi-stage Dockerfile for Tapeo
-# Produces a minimal production image
+# Stage 1: Build application
+FROM rust:1.85-slim AS builder
 
-# =============================================================================
-# Build Stage
-# =============================================================================
-FROM rust:1.75-slim-bookworm AS builder
+WORKDIR /app
 
 # Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get install -y \
+    cmake \
+    make \
     pkg-config \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Create app user
-RUN useradd -r -u 1000 -g 0 builduser
+# Copy Cargo.toml and Cargo.lock first for dependency caching
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src
+RUN echo 'fn main() {}' > src/main.rs
 
-# Create app directory
-WORKDIR /app
 
-# Copy manifests first for caching
-COPY Cargo.toml Cargo.lock* ./
 
-# Create a dummy src to get build cache working
-RUN mkdir -p src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release 2>/dev/null || true
-
-# Now copy actual source
+# Copy all source code
 COPY . .
 
-# Build the application
+# Build the application (using locked dependency versions from Cargo.lock)
 RUN cargo build --release --locked
 
-# =============================================================================
-# Production Stage
-# =============================================================================
-FROM debian:bookworm-slim AS production
+# Stage 2: Runtime image
+FROM debian:bookworm-slim
 
-# Install runtime dependencies only
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
     ca-certificates \
     curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && apt-get clean
+    && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
-RUN useradd -r -u 1000 -g 0 -s /usr/sbin/nologin tapeo
-
-# Create directories
-RUN mkdir -p /app/static /app/migrations && \
-    chown -R tapeo:tapeo /app
-
-# Copy binary from builder
-COPY --from=builder --chown=tapeo:tapeo /app/target/release/tapeo /app/tapeo
-
-# Copy static files and migrations
-COPY --chown=tapeo:tapeo static/ /app/static/
-COPY --chown=tapeo:tapeo migrations/ /app/migrations/
+# Create non-root user and group
+RUN groupadd --gid 1000 appgroup && \
+    useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash appuser
 
 WORKDIR /app
 
+# Copy binary from builder
+COPY --from=builder /app/target/release/tapeo /app/tapeo
+
+# Copy migrations
+COPY --from=builder /app/migrations /app/migrations
+
+# Set ownership
+RUN chown -R appuser:appgroup /app
+
 # Switch to non-root user
-USER tapeo
+USER appuser
 
 # Expose port
 EXPOSE 8080
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8080/health || exit 1
 
-# Set environment defaults
-ENV BIND_ADDRESS=0.0.0.0:8080 \
-    RUST_LOG=info
+# Environment variables (override at runtime)
+ENV LISTEN_ADDR=0.0.0.0:8080
+ENV LOG_LEVEL=info
+ENV NODE_ENV=production
 
 # Run the application
 CMD ["/app/tapeo"]
-
-# =============================================================================
-# Alternative: Production Stage with Distroless (even smaller)
-# Uncomment to use instead of above production stage
-# =============================================================================
-# FROM gcr.io/distroless/cc-debian12 AS production-distless
-# 
-# COPY --from=builder --chown=0:0 /app/target/release/tapeo /tapeo
-# COPY --chown=0:0 static/ /static/
-# COPY --chown=0:0 migrations/ /migrations/
-# 
-# USER nonroot:nonroot
-# EXPOSE 8080
-# HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-#     CMD ["/tapeo", "--health-check"]
-# ENV BIND_ADDRESS=0.0.0.0:8080
-# CMD ["/tapeo"]

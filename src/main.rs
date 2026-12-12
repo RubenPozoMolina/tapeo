@@ -1,53 +1,88 @@
-//! Tapeo - Take-away food ordering application
-//!
-//! This module provides the main entry point for the application,
-//! initializing configuration, database connections, and starting the HTTP server.
+//! Tapeo - Web application for a take-away food company
+//! 
+//! Main entry point that initializes configuration, database, and starts the server.
 
+mod app;
 mod config;
-mod context;
+mod db;
+mod http;
+mod security;
 mod database;
-mod handlers;
-mod middleware;
-mod models;
 mod utils;
 
-use std::sync::Arc;
+#[cfg(test)]
+mod tests;
 
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use tracing::info;
+use std::str::FromStr;
 
-use config::Config;
-use context::AppState;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Load configuration
+    let config = config::Config::load()
+        .map_err(|e| {
+            eprintln!("Failed to load configuration: {}", e);
+            e
+        })?;
 
-/// Application version
-const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+    // Parse log level
+    let log_level = tracing::level_filters::LevelFilter::from_str(&config.log_level)
+        .unwrap_or(tracing::level_filters::LevelFilter::INFO);
 
-fn main() {
-    // Initialize structured logging
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "tapeo=info,hyper=warn".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
+    // Initialize logging
+    tracing_subscriber::fmt()
+        .with_max_level(log_level)
+        .json()
         .init();
 
-    tracing::info!("Starting Tapeo application v{}", APP_VERSION);
+    info!(
+        app = "tapeo",
+        version = env!("CARGO_PKG_VERSION"),
+        environment = config.node_env,
+        "Starting Tapeo application"
+    );
 
-    // Load configuration from environment variables
-    let config = Config::load().expect("Failed to load configuration");
-    tracing::info!("Configuration loaded successfully");
+    // Create database pool
+    info!("Connecting to database...");
+    let db_pool = db::create_pool(&config.database_url, 10)
+        .map_err(|e| {
+            eprintln!("Failed to create database pool: {}", e);
+            e
+        })?;
 
-    // Create application state
-    let state = Arc::new(AppState::new(config).expect("Failed to initialize application state"));
-    tracing::info!("Application state initialized");
+    // Run migrations
+    info!("Running database migrations...");
+    let migrations_dir = std::path::Path::new("migrations");
+    
+    let result = database::run_migrations_with_pool(&db_pool, migrations_dir).await;
+    let applied = result.map_err(|e| {
+        eprintln!("Failed to run migrations: {:?}", e);
+        e
+    })?;
+    
+    info!("Applied {} migrations", applied);
+
+    // Create admin user if needed
+    info!("Checking admin user...");
+    
+    let auth_service = app::services::AuthService::new(db_pool.clone());
+    auth_service
+        .create_admin_user(&config.admin_username, &config.admin_password)
+        .await
+        .map_err(|e| {
+            eprintln!("Failed to create admin user: {}", e);
+            e
+        })?;
+    
+    info!(user = %config.admin_username, "Admin user ready");
 
     // Start HTTP server
-    let listen_addr = state.config.listen_address.clone();
+    info!(
+        addr = config.listen_addr,
+        "Starting HTTP server"
+    );
     
-    tracing::info!("Starting HTTP server on {}", listen_addr);
-    
-    if let Err(e) = handlers::run(state) {
-        tracing::error!("Server error: {}", e);
-        std::process::exit(1);
-    }
+    http::run_server(config, db_pool).await?;
+
+    Ok(())
 }
