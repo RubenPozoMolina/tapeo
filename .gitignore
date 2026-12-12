@@ -1,0 +1,33 @@
+# Rust build artifacts
+/target
+
+# Cargo lock (optional, commit for applications)
+Cargo.lock
+
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment files (keep .env.example)
+.env
+
+# Test artifacts
+*.db
+*.sqlite
+test-results/
+
+# Debug logs
+*.log
+logs/
+
+# Rust analysis
+*.pdb
+
+# Coverage
+coverage/
+*.profraw
+*.profdata

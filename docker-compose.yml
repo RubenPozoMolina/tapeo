@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  tapeo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - DATABASE_URL=postgres://tapeo:tapeo_password@postgres:5432/tapeo
+      - BIND_ADDRESS=0.0.0.0:8080
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin123}
+      - SESSION_SECRET=${SESSION_SECRET:-QkNkZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY3ODkwYWJjZA==}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - tapeo-network
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_USER=tapeo
+      - POSTGRES_PASSWORD=tapeo_password
+      - POSTGRES_DB=tapeo
+    volumes:
+      - tapeo-db-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tapeo -d tapeo"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - tapeo-network
+
+networks:
+  tapeo-network:
+    driver: bridge
+
+volumes:
+  tapeo-db-data:
+    driver: local
