@@ -1,252 +1,224 @@
-# Tapeo - Web Application for Take-Away Food Company
+# Tapeo - Take-Away Food Ordering System
 
-Tapeo is a Rust web application for a take-away food company, featuring a public ordering interface for customers and a private staff reporting area.
+A modern, fast take-away food ordering web application built with Rust and PostgreSQL.
 
 ## Features
 
-- **Public Ordering Interface**: Customers can browse the menu, add items to cart, and place orders
-- **Private Staff Area**: Staff can manage orders and generate financial reports
-- **Secure Authentication**: Argon2 password hashing with HTTP-only, secure cookies
-- **CSRF Protection**: Double-submit cookie pattern for CSRF prevention
-- **PostgreSQL Database**: Versioned migrations with connection pooling
-- **Docker Support**: Multi-stage build with non-root user and health checks
+### Public Area (No Registration Required)
+- Browse menu with categorized products
+- Add items to cart with quantity management
+- Submit orders with pickup time selection
+- Order confirmation
 
-## Tech Stack
+### Staff Area (Login Required)
+- Dashboard with order statistics
+- View and manage all orders (update status)
+- Daily reports with revenue and margin analytics
+- CSV export of orders
+- Product and category sales reports
 
-### Backend
-- **Language**: Rust 2021 Edition
-- **HTTP Server**: tiny_http (no web frameworks)
-- **Database**: PostgreSQL 15+
-- **Connection Pool**: deadpool-postgres
-- **Async Runtime**: tokio
-- **Password Hashing**: argon2
-- **Decimal Handling**: rust_decimal (for accurate money calculations)
-- **Timestamps**: chrono
-- **Unique IDs**: uuid
-- **Logging**: tracing with tracing-subscriber
+## Technology Stack
 
-### Frontend
-- **Plain HTML/CSS/JavaScript** (no frameworks, no bundlers, no CDN dependencies)
+- **Backend**: Rust 2021 edition
+- **HTTP Server**: tiny_http (low-level, no framework)
+- **Database**: PostgreSQL with tokio-postgres
+- **Connection Pooling**: deadpool-postgres
+- **Authentication**: Argon2 password hashing, server-side sessions
+- **Security**: HttpOnly cookies, CSRF protection, parameterized queries
+- **Frontend**: Vanilla HTML/CSS/JavaScript (no frameworks)
+- **Money Handling**: rust_decimal for precise calculations
+- **Containerization**: Docker with multi-stage build
 
-## Requirements
+## Security Features
 
-- Rust 1.75 or later
-- PostgreSQL 15 or later
-- Docker and Docker Compose (for containerized deployment)
+- Password hashing with Argon2 (time=3, memory=65536, parallelism=4)
+- Server-side sessions stored in PostgreSQL
+- HttpOnly, Secure, SameSite cookies
+- CSRF token validation on form submissions
+- SQL parameterized queries (no SQL injection)
+- HTML escaping (no XSS)
+- Non-root container user
 
-## Installation
+## Quick Start
+
+### Prerequisites
+
+- Docker and Docker Compose
+- Rust toolchain (for local development)
+
+### Using Docker Compose (Recommended)
+
+1. Copy the example environment file:
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Edit `.env` and set your desired credentials:
+   ```
+   TAPEO_DATABASE_URL=postgresql://tapeo:tapeo_secret@db:5432/tapeo
+   TAPEO_SESSION_SECRET=your-32-character-minimum-secret-key
+   TAPEO_ADMIN_USERNAME=admin
+   TAPEO_ADMIN_PASSWORD=changeme
+   ```
+
+3. Start the application:
+   ```bash
+   docker compose up --build
+   ```
+
+4. Access the application:
+   - Public menu: http://localhost:8080/menu
+   - Admin login: http://localhost:8080/admin/login (use admin/changeme)
 
 ### Local Development
 
-1. **Clone the repository**
+1. Set environment variables:
    ```bash
-   git clone <repository-url>
-   cd tapeo
+   export TAPEO_DATABASE_URL=postgresql://user:pass@localhost:5432/tapeo
+   export TAPEO_SESSION_SECRET=your-32-character-minimum-secret-key
+   export TAPEO_ADMIN_USERNAME=admin
+   export TAPEO_ADMIN_PASSWORD=changeme
    ```
 
-2. **Install dependencies**
-   ```bash
-   cargo build
-   ```
+2. Ensure PostgreSQL is running and database exists.
 
-3. **Set up environment variables**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your configuration
-   ```
-
-4. **Set up PostgreSQL**
-   ```bash
-   # Create the database
-   createdb tapeo
-   
-   # Or using psql
-   psql -U postgres -c "CREATE DATABASE tapeo;"
-   ```
-
-5. **Run the application**
+3. Start the application:
    ```bash
    cargo run
    ```
 
-### Docker Deployment
-
-1. **Start with Docker Compose**
-   ```bash
-   docker-compose up --build
-   ```
-
-2. **Access the application**
-   - Public interface: http://localhost:8080
-   - Staff login: http://localhost:8080/private/login
-   - Health check: http://localhost:8080/health
-
-   Default admin credentials (change in .env):
-   - Username: admin
-   - Password: changeme123
-
-## Configuration
-
-Environment variables (see `.env.example`):
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | postgres://postgres:postgres@localhost:5432/tapeo |
-| `LISTEN_ADDR` | HTTP server address | 0.0.0.0:8080 |
-| `ADMIN_USERNAME` | Admin user username | admin |
-| `ADMIN_PASSWORD` | Admin user password | changeme123 |
-| `SESSION_SECRET` | Secret for session cookies | (must be 32+ chars) |
-| `LOG_LEVEL` | Log level (trace/debug/info/warn/error) | info |
-| `NODE_ENV` | Environment (development/production) | development |
-
 ## Testing
 
-### Running Unit Tests
+### Run All Tests
 ```bash
 cargo test
 ```
 
-This runs all unit tests including:
-- Password hashing and verification tests
-- CSRF token generation and validation tests
-- Session token generation tests
-- HTML escaping tests
-- Cookie configuration tests
+### Run Unit Tests Only
+```bash
+cargo test --lib
+```
 
-### Test Coverage
-The current test suite covers:
-- Security utilities (hashing, CSRF, sessions)
-- Password verification flow
-- Token uniqueness validation
+### Run Integration Tests
+```bash
+cargo test --test integration_tests
+```
+
+### Run Tests with Database
+Make sure PostgreSQL is running, then:
+```bash
+export TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/tapeo_test
+cargo test
+```
 
 ## Project Structure
 
 ```
 tapeo/
-├── Cargo.toml              # Dependencies and project metadata
+├── Cargo.toml              # Dependencies and package info
 ├── Dockerfile              # Multi-stage Docker build
-├── docker-compose.yml      # Docker Compose configuration
-├── .env.example            # Environment variable template
-├── DESIGN.md               # Architecture and design decisions
-├── README.md               # This file
-├── migrations/             # Database migrations
-│   ├── 001_schema.sql      # Core tables
-│   ├── 002_seed_menu.sql   # Initial menu data
-│   └── 003_indexes.sql     # Performance indexes
+├── docker-compose.yml      # Application + PostgreSQL services
+├── .env.example            # Environment variables template
+├── migrations/
+│   ├── 001_init.sql        # Database schema
+│   └── 002_seed_menu.sql   # Sample menu data
 ├── src/
-│   ├── main.rs             # Application entry point
+│   ├── lib.rs              # Module declarations
+│   ├── main.rs             # Entry point
+│   ├── app.rs              # Application initialization
+│   ├── auth.rs             # Password hashing
 │   ├── config.rs           # Configuration loading
-│   ├── database.rs         # Database utilities
-│   ├── db/                 # Database module
-│   │   ├── mod.rs
-│   │   ├── pool.rs         # Connection pooling
-│   │   └── migrations.rs   # Migration runner
-│   ├── app/                # Application layer
-│   │   ├── mod.rs
-│   │   ├── error.rs        # Error types
-│   │   ├── handlers/       # HTTP handlers
-│   │   │   ├── mod.rs
-│   │   │   ├── public_handlers.rs
-│   │   │   └── private_handlers.rs
-│   │   ├── models/         # Data models
-│   │   │   ├── mod.rs
-│   │   │   ├── order.rs
-│   │   │   ├── product.rs
-│   │   │   └── report.rs
-│   │   ├── services/       # Business logic
-│   │   │   ├── mod.rs
-│   │   │   ├── auth.rs
-│   │   │   ├── menu.rs
-│   │   │   ├── order.rs
-│   │   │   └── report.rs
-│   │   └── templates/      # HTML templates
-│   │       ├── mod.rs
-│   │       ├── html.rs
-│   │       └── csv.rs
-│   ├── http/               # HTTP server
-│   │   └── server.rs
-│   ├── security/           # Security utilities
-│   │   ├── mod.rs
-│   │   ├── cookies.rs
-│   │   ├── csrf.rs
-│   │   └── hash.rs
-│   └── tests/              # Tests
-│       └── mod.rs
-└── static/                 # Static assets
-    ├── css/
-    └── js/
+│   ├── db/
+│   │   ├── mod.rs          # Database module
+│   │   └── queries.rs      # All SQL queries
+│   ├── error.rs            # Error types
+│   ├── http/
+│   │   ├── handlers.rs     # Request handlers
+│   │   ├── responses.rs    # Response builders
+│   │   ├── router.rs       # URL routing
+│   │   ├── server.rs       # HTTP server
+│   │   └── templates.rs    # HTML templates
+│   ├── models.rs           # Data structures
+│   ├── session.rs          # Session management
+│   └── validation.rs       # Input validation
+├── static/
+│   ├── css/
+│   │   ├── main.css        # Public area styles
+│   │   └── admin.css       # Admin area styles
+│   └── js/
+│       └── cart.js         # Cart functionality
+└── tests/
+    ├── integration_tests.rs # End-to-end tests
+    ├── auth_tests.rs        # Auth module tests
+    └── validation_tests.rs  # Validation tests
 ```
-
-## Security Features
-
-- **Password Hashing**: Argon2id with m=65536, t=3, p=4
-- **Session Security**: HttpOnly, Secure, SameSite=Strict cookies
-- **CSRF Protection**: Double-submit cookie pattern
-- **SQL Injection Prevention**: Parameterized queries
-- **XSS Prevention**: HTML escaping for all user inputs
-- **Non-root Container**: Application runs as non-root user in Docker
 
 ## API Endpoints
 
-### Public Routes
+### Public
 - `GET /` - Home page
-- `GET /menu` - Browse menu
-- `POST /orders` - Create order
-- `GET /orders/{number}` - Check order status
-- `GET /health` - Health check
+- `GET /menu` - View menu
+- `GET /cart` - View cart
+- `POST /submit-order` - Submit order
+- `GET /confirmation/{id}` - Order confirmation
+- `GET /api/health` - Health check
 
-### Private Routes (requires authentication)
-- `GET /private/login` - Staff login page
-- `POST /private/auth/login` - Login action
-- `POST /private/auth/logout` - Logout
-- `GET /private/dashboard` - Staff dashboard
-- `GET /private/reports` - Reports page
-- `GET /private/reports.csv` - Export reports as CSV
-- `GET /private/orders` - Order management
-- `POST /private/orders/{number}/status` - Update order status
+### Admin
+- `GET /admin/login` - Login page
+- `POST /admin/login` - Login submit
+- `GET /admin/logout` - Logout
+- `GET /admin/dashboard` - Dashboard
+- `GET /admin/orders` - View orders
+- `POST /admin/update-status` - Update order status
+- `GET /admin/reports` - View reports
+- `GET /admin/csv-export` - Export orders as CSV
+
+## Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `TAPEO_DATABASE_URL` | Yes | PostgreSQL connection string |
+| `TAPEO_SESSION_SECRET` | Yes | Secret for session cookies (min 32 chars) |
+| `TAPEO_ADMIN_USERNAME` | Yes | Admin account username |
+| `TAPEO_ADMIN_PASSWORD` | Yes | Admin account password |
+
+## Testing
+
+### Unit Tests
+Run unit tests:
+```bash
+cargo test
+```
+
+### Smoke Test
+Run end-to-end smoke tests against a running application:
+```bash
+# First start the application
+docker compose up -d
+
+# Wait for it to be ready, then run:
+bash scripts/smoke-test.sh
+```
+
+The smoke test verifies:
+- All public pages load (home, menu, cart)
+- Static assets (CSS, JS) load correctly with proper Content-Types
+- Admin login works with documented credentials
+- Protected routes require authentication
+- Admin dashboard, orders, and reports pages load
+- CSV export returns valid data
+- Wrong passwords are rejected
 
 ## License
 
-MIT License - see LICENSE file for details.
+This project is licensed under the MIT License - see the LICENSE file for details.
 
-## Development
+Copyright (c) 2026 Ruben Pozo Molina
 
-### Building from Source
-```bash
-cargo build --release
-```
+## Contributing
 
-### Running with Docker
-```bash
-docker-compose build
-docker-compose up
-```
-
-### Logs
-```bash
-# View application logs
-docker-compose logs -f app
-
-# View database logs
-docker-compose logs -f db
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Database connection failed**
-   - Ensure PostgreSQL is running
-   - Check DATABASE_URL in .env
-   - Verify database exists
-
-2. **Migrations failed**
-   - Check migration files in `migrations/` directory
-   - Ensure PostgreSQL version is 15+
-   - Check logs for specific error
-
-3. **Port already in use**
-   - Change LISTEN_ADDR in .env
-   - Or stop conflicting service: `lsof -i :8080`
-
-For more issues, check the application logs with `cargo run` output or Docker logs.
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Ensure all tests pass
+5. Submit a pull request

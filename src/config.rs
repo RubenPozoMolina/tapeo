@@ -1,83 +1,86 @@
-//! Application configuration
-//! 
-//! Reads configuration from environment variables with sensible defaults.
-//! All sensitive values are loaded from environment variables only.
+//! Configuration loading from environment variables
 
 use std::env;
 
-/// Application configuration loaded from environment variables
-#[derive(Clone, Debug)]
+#[derive(Debug, Clone)]
 pub struct Config {
-    /// Database connection URL
-    pub database_url: String,
-    /// Address to bind the HTTP server
     pub listen_addr: String,
-    /// Admin username for initial setup
+    pub database_url: String,
+    pub session_secret: Vec<u8>,
+    pub session_duration_hours: i64,
     pub admin_username: String,
-    /// Admin password for initial setup (hashed at runtime)
     pub admin_password: String,
-    /// Secret key for session token generation
-    pub session_secret: String,
-    /// Logging level
-    pub log_level: String,
-    /// Environment mode
-    pub node_env: String,
+    pub static_path: String,
+    pub migration_path: String,
 }
 
 impl Config {
-    /// Load configuration from environment variables
-    /// 
-    /// Uses dotenvy to load from .env file if available in development.
-    pub fn load() -> Result<Self, ConfigError> {
-        // Load .env file if it exists (development only)
-        if env::var("NODE_ENV").unwrap_or_default() == "development" {
-            let _ = dotenvy::dotenv();
+    /// Load configuration from environment variables.
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let listen_addr = env::var("TAPEO_LISTEN_ADDR")
+            .unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+
+        let database_url = env::var("TAPEO_DATABASE_URL")
+            .map_err(|_| ConfigError::MissingVariable("TAPEO_DATABASE_URL".to_string()))?;
+
+        let session_secret = env::var("TAPEO_SESSION_SECRET")
+            .map(|s| s.into_bytes())
+            .map_err(|_| ConfigError::MissingVariable("TAPEO_SESSION_SECRET".to_string()))?;
+
+        if session_secret.len() < 32 {
+            return Err(ConfigError::InvalidSessionSecret(
+                "Session secret must be at least 32 characters".to_string(),
+            ));
         }
 
-        let database_url = env::var("DATABASE_URL")
-            .map_err(|_| ConfigError::MissingEnvVar("DATABASE_URL".to_string()))?;
+        let admin_username = env::var("TAPEO_ADMIN_USERNAME")
+            .map_err(|_| ConfigError::MissingVariable("TAPEO_ADMIN_USERNAME".to_string()))?;
 
-        let listen_addr = env::var("LISTEN_ADDR")
-            .unwrap_or_else(|_| "0.0.0.0:8080".to_string());
+        let admin_password = env::var("TAPEO_ADMIN_PASSWORD")
+            .map_err(|_| ConfigError::MissingVariable("TAPEO_ADMIN_PASSWORD".to_string()))?;
 
-        let admin_username = env::var("ADMIN_USERNAME")
-            .map_err(|_| ConfigError::MissingEnvVar("ADMIN_USERNAME".to_string()))?;
+        let session_duration_hours = env::var("TAPEO_SESSION_DURATION_HOURS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(24);
 
-        let admin_password = env::var("ADMIN_PASSWORD")
-            .map_err(|_| ConfigError::MissingEnvVar("ADMIN_PASSWORD".to_string()))?;
+        let static_path = env::var("TAPEO_STATIC_PATH")
+            .unwrap_or_else(|_| "static".to_string());
 
-        let session_secret = env::var("SESSION_SECRET")
-            .map_err(|_| ConfigError::MissingEnvVar("SESSION_SECRET".to_string()))?;
-
-        let log_level = env::var("LOG_LEVEL")
-            .unwrap_or_else(|_| "info".to_string());
-
-        let node_env = env::var("NODE_ENV")
-            .unwrap_or_else(|_| "development".to_string());
+        let migration_path = env::var("TAPEO_MIGRATION_PATH")
+            .unwrap_or_else(|_| "migrations".to_string());
 
         Ok(Self {
-            database_url,
             listen_addr,
+            database_url,
+            session_secret,
+            session_duration_hours,
             admin_username,
             admin_password,
-            session_secret,
-            log_level,
-            node_env,
+            static_path,
+            migration_path,
         })
-    }
-
-    /// Check if running in production mode
-    pub fn is_production(&self) -> bool {
-        self.node_env == "production"
     }
 }
 
-/// Configuration error types
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone)]
 pub enum ConfigError {
-    #[error("Missing required environment variable: {0}")]
-    MissingEnvVar(String),
+    MissingVariable(String),
+    InvalidSessionSecret(String),
+}
 
-    #[error("Configuration error: {0}")]
-    Other(String),
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConfigError::MissingVariable(name) => write!(f, "Missing required environment variable: {}", name),
+            ConfigError::InvalidSessionSecret(msg) => write!(f, "Invalid session secret: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+/// Load configuration from environment variables (helper function).
+pub fn load_from_env() -> Result<Config, ConfigError> {
+    Config::from_env()
 }

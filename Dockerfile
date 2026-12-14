@@ -1,68 +1,51 @@
-# Multi-stage Dockerfile for Tapeo
-# Stage 1: Build application
-FROM rust:1.85-slim AS builder
+# Build stage
+FROM rust:1.89-bookworm AS builder
 
-WORKDIR /app
+WORKDIR /build
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y \
-    cmake \
-    make \
-    pkg-config \
-    libssl-dev \
-    && rm -rf /var/lib/apt/lists/*
+# Copy manifest files first for better caching
+COPY Cargo.toml Cargo.lock* ./
 
-# Copy Cargo.toml and Cargo.lock first for dependency caching
-COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src
-RUN echo 'fn main() {}' > src/main.rs
+# Copy source code
+COPY src/ ./src/
+COPY migrations/ ./migrations/
+COPY static/ ./static/
 
+# Build release binary
+RUN cargo build --release
 
-
-# Copy all source code
-COPY . .
-
-# Build the application (using locked dependency versions from Cargo.lock)
-RUN cargo build --release --locked
-
-# Stage 2: Runtime image
+# Runtime stage
 FROM debian:bookworm-slim
 
 # Install runtime dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create non-root user and group
-RUN groupadd --gid 1000 appgroup && \
-    useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash appuser
+    wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && addgroup --gid 1000 tapeo \
+    && adduser --uid 1000 --gid 1000 --home /app --shell /bin/bash tapeo
 
 WORKDIR /app
 
-# Copy binary from builder
-COPY --from=builder /app/target/release/tapeo /app/tapeo
+# Copy built binary
+COPY --from=builder /build/target/release/tapeo /app/tapeo
 
-# Copy migrations
-COPY --from=builder /app/migrations /app/migrations
+# Copy static assets and migrations
+COPY --from=builder /build/static /app/static
+COPY --from=builder /build/migrations /app/migrations
 
 # Set ownership
-RUN chown -R appuser:appgroup /app
+RUN chown -R tapeo:tapeo /app
 
 # Switch to non-root user
-USER appuser
+USER tapeo
 
 # Expose port
 EXPOSE 8080
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --spider http://127.0.0.1:8080/health || exit 1
 
-# Environment variables (override at runtime)
-ENV LISTEN_ADDR=0.0.0.0:8080
-ENV LOG_LEVEL=info
-ENV NODE_ENV=production
-
-# Run the application
+# Start the application
 CMD ["/app/tapeo"]

@@ -6,69 +6,23 @@ description = "Web application for a take-away food company"
 license = "MIT"
 
 [dependencies]
-# HTTP server (no framework)
-tiny_http = "0.12"
-
 # Serialization
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-
-# Database - with all required type features
-tokio-postgres = { version = "0.7", features = ["with-uuid-1", "with-chrono-0_4"] }
-tokio = { version = "1.0", features = ["rt-multi-thread", "macros", "time", "sync"] }
-deadpool-postgres = "0.12"
-postgres-types = { version = "0.2", features = ["derive", "uuid-1", "chrono-04"] }
-
-# Decimal handling
-rust_decimal = { version = "1.33", features = ["serde", "db-postgres"] }
-
-# Password hashing
-argon2 = "0.5"
-
-# Utilities
-uuid = { version = "1.0", features = ["v4", "serde"] }
-rand = "0.8"
-chrono = { version = "0.4", features = ["serde"] }
-dotenvy = "0.15"
+serde = { version = "1", features = ["derive"] }
 
 # Logging
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
-# URL encoding
-percent-encoding = "2.3"
-
-# Base64 encoding
-base64 = "0.21"
-
-# SHA2 hashing (0.10 uses crypto-common 0.1.x)
-sha2 = "=0.10.9"
-
-# Pin postgres-protocol to avoid edition 2024
-postgres-protocol = "=0.6.8"
-
-# Errors
-thiserror = "=1.0.56"
-
-# Pin proc-macro2 to avoid edition 2024
-proc-macro2 = "=1.0.78"
-
-# Pin crypto-common to avoid edition 2024
-crypto-common = "=0.1.6"
-
-# Pin base64ct to avoid edition 2024 (used by Argon2)
-base64ct = "=1.6.0"
-
-# Pin postgres-derive to avoid edition 2024
-postgres-derive = "=0.4.6"
+# Decimal for prices
+rust_decimal = { version = "1.33", features = ["serde"] }
 
 [dev-dependencies]
-
-[features]
-default = []
-integration-tests = []
+reqwest = { version = "0.11", features = ["blocking", "cookies"] }
 
 [[test]]
-name = "integration"
-path = "src/tests/integration/mod.rs"
-required-features = ["integration-tests"]
+name = "integration_test"
+path = "tests/integration/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
