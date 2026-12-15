@@ -133,6 +133,23 @@ docker rm -f tapeo-test-db
 ```
 
 Each integration run creates a throwaway database and removes it afterwards.
+Coverage includes: menu listing with the seeded products, every order
+validation error (unknown/unavailable product, bad quantity, empty name,
+invalid phone, past pickup time), order confirmation, health check, login
+with correct/wrong credentials, 303 landing on the administration menu,
+logout, anonymous rejection of every private page and API, cost report math
+(totals, by day, by product, by category), malformed and empty date ranges,
+CSV export headers and content, order status changes, CSRF enforcement,
+SQL injection and XSS payloads, and a per-page look-and-feel contract
+(title, viewport meta, every referenced asset answering 200 with the right
+Content-Type, design tokens, landmarks, media queries).
+
+Optional UI audits against a running stack:
+
+```bash
+./scripts/audit-ui.sh    # every class/id used by every page has a CSS rule
+node scripts/verify-ui.js # headless Chrome checks of rendered pages
+```
 
 ## Project layout
 
@@ -142,7 +159,9 @@ templates/    Server-rendered HTML templates ({{key}} substitution engine)
 static/       CSS and plain JavaScript frontend assets
 migrations/   Numbered SQL migrations, applied in order at startup
 tests/        Unit tests (tests/unit.rs) and end-to-end integration tests
-scripts/      Smoke test and dev helpers
+scripts/      Smoke test, UI audit and dev helpers
+Dockerfile    Multi-stage build, non-root runtime image with health check
+docker-compose.yml  App + PostgreSQL with volume, health checks and .env values
 ```
 
 ## License

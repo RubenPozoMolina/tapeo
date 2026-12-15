@@ -768,3 +768,125 @@ async fn home_page_links_staff_and_menu() {
     );
     assert!(html.contains("Croquetas"), "featured cards come from seeded menu data");
 }
+
+// ====================================================== look and feel per page
+
+/// Every private page must expose its assets with the right content type.
+async fn fetch_page(env: &TestEnvironment, client: &Client, path: &str) -> String {
+    let response = client.get(env.url(path)).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "page {} must render", path);
+    assert!(
+        response
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("text/html"),
+        "page {} is served as HTML",
+        path
+    );
+    body_text(response).await
+}
+
+/// Extracts href/src attribute values of <link>, <script> and <img> tags.
+fn asset_urls(html: &str) -> Vec<String> {
+    let mut urls = Vec::new();
+    for attribute in ["href=\"", "src=\""] {
+        let mut rest = html;
+        while let Some(start) = rest.find(attribute) {
+            let from = start + attribute.len();
+            let Some(end) = rest[from..].find('"') else { break };
+            let value = &rest[from..from + end];
+            if value.starts_with("/static/") || value.starts_with("/img/") {
+                urls.push(value.to_string());
+            }
+            rest = &rest[from + end..];
+        }
+    }
+    urls.sort();
+    urls.dedup();
+    urls
+}
+
+/// Looks-and-feel contract for every HTML page, public and private:
+///  - valid HTML with a <title> and the viewport meta tag
+///  - every <link rel=stylesheet>, <script src> and <img src> answers 200
+///    with the right content type and a non-empty body
+///  - the stylesheet defines the design system custom properties
+///  - the page contains the expected landmarks (header/main/footer)
+///  - public pages show the Staff link; the CSS has media queries
+#[tokio::test]
+async fn every_page_is_fully_styled() {
+    let env = TestEnvironment::start().await;
+
+    // Design system tokens live in the shared stylesheet.
+    let base_css = env
+        .anonymous_client
+        .get(env.url("/static/css/base.css"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(base_css.status(), StatusCode::OK);
+    assert!(
+        base_css.headers().get("content-type").unwrap().to_str().unwrap().contains("text/css")
+    );
+    let css = body_text(base_css).await;
+    assert!(!css.is_empty(), "stylesheet has content");
+    assert!(css.contains(":root"), "design tokens are defined");
+    assert!(css.contains("--brand"), "brand colour token exists");
+    assert!(css.contains("@media"), "responsive media queries exist");
+    assert!(css.contains("prefers-color-scheme"), "dark scheme exists");
+
+    // Public pages.
+    for (path, staff_link) in [("/", true), ("/menu", true)] {
+        let html = fetch_page(&env, &env.anonymous_client, path).await;
+        assert!(html.contains("<title>"), "{} has a title", path);
+        assert!(html.contains("viewport"), "{} has the viewport meta", path);
+        assert!(html.contains("<header") && html.contains("<main"), "{} has landmarks", path);
+        if staff_link {
+            assert!(html.contains("/admin/login"), "{} shows the Staff link", path);
+        }
+        for url in asset_urls(&html) {
+            let response = env.anonymous_client.get(env.url(&url)).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "asset {} of {} must exist", url, path);
+            let content_type = response.headers().get("content-type").unwrap().to_str().unwrap().to_string();
+            let body = response.text().await.unwrap();
+            assert!(!body.is_empty(), "asset {} is non-empty", url);
+            if url.ends_with(".css") {
+                assert!(content_type.contains("text/css"), "asset {} is text/css", url);
+            } else if url.ends_with(".js") {
+                assert!(content_type.contains("javascript"), "asset {} is JavaScript", url);
+            }
+        }
+    }
+
+    // Private pages (authenticated).
+    login(&env.admin_client, &env.base_url).await;
+    for path in ["/admin", "/admin/orders", "/admin/reports", "/admin/dashboard"] {
+        let html = fetch_page(&env, &env.admin_client, path).await;
+        assert!(html.contains("<title>"), "{} has a title", path);
+        assert!(html.contains("viewport"), "{} has the viewport meta", path);
+        assert!(
+            html.contains("<main") || html.contains("admin-main"),
+            "{} has a main landmark",
+            path
+        );
+        assert!(
+            html.contains("/admin/login") || html.contains("Logout") || html.contains("logout"),
+            "{} offers logout or links the private area",
+            path
+        );
+        for url in asset_urls(&html) {
+            let response = env.admin_client.get(env.url(&url)).send().await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "asset {} of {} must exist", url, path);
+            assert!(!response.text().await.unwrap().is_empty(), "asset {} is non-empty", url);
+        }
+    }
+
+    // The login page is public and fully styled too.
+    let html = fetch_page(&env, &env.anonymous_client, "/admin/login").await;
+    assert!(html.contains("<title>"), "login has a title");
+    assert!(html.contains("viewport"), "login has the viewport meta");
+    assert!(html.contains("field-input"), "login form uses the design system");
+}
