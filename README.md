@@ -1,364 +1,140 @@
-# Tapeo - Takeaway Food Ordering System
+# Tapeo
 
-A modern web application for ordering takeaway food with administrative management features.
+Take-away food ordering web application: a public storefront for browsing the
+menu and placing pickup orders, plus a private staff area with order management
+and cost/revenue reports.
 
 ## Features
 
-- **Public Ordering Area**: Browse menu, add items to cart, and place orders
-- **Admin Dashboard**: Manage orders, view reports, and track revenue
-- **Modern UI**: Clean, responsive design with dark mode support
-- **Secure Authentication**: Argon2 password hashing and session-based auth
-- **Real-time Order Management**: Track order status through the workflow
-- **CSV Reports**: Export cost and revenue reports
+**Public area** (no login required)
+- Browse the menu by category, with search and stock availability
+- Cart stored locally in the browser, order summary and checkout form
+- Checkout with customer name, phone, pickup time slot and notes
+- Server-side validation with per-field error messages
+- Order confirmation page with a unique order number (`T-XXXXXX`)
 
-## Technology Stack
+**Private area** (staff)
+- Argon2id password authentication with session cookies and CSRF protection
+- Orders list with status management
+- Cost report with totals, breakdown by day, by product and by category
+- CSV export of the cost report
 
-- **Backend**: Rust with `tiny_http` (no web frameworks)
-- **Database**: PostgreSQL with deadpool connection pooling
-- **Security**: Argon2id password hashing, CSRF protection
-- **Frontend**: Plain HTML/CSS/JavaScript (no frameworks)
-- **Deployment**: Docker with multi-stage build
+## Technology stack
 
-## Prerequisites
+- **Backend**: Rust, built on the standard library plus low-level crates only —
+  [`tiny_http`](https://crates.io/crates/tiny_http) for the HTTP server, a
+  shared [tokio](https://crates.io/crates/tokio) runtime for async database
+  work, [tokio-postgres](https://crates.io/crates/tokio-postgres) +
+  [deadpool-postgres](https://crates.io/crates/deadpool-postgres) for the
+  database, [argon2](https://crates.io/crates/argon2) for password hashing.
+  No web framework.
+- **Database**: PostgreSQL, with versioned SQL migrations applied at startup.
+- **Frontend**: plain HTML, CSS and JavaScript — no frameworks, no bundlers,
+  no CDNs. Design tokens live in CSS custom properties.
+- **Deployment**: multi-stage Docker build running as a non-root user, with a
+  Docker Compose file for one-command deployment.
 
-- Rust 1.70+ (install via [rustup](https://rustup.rs/))
-- PostgreSQL 14+ (or use Docker Compose)
-- Node.js (optional, for development tools)
-
-## Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/your-org/tapeo.git
-cd tapeo
-```
-
-### 2. Set Up Environment Variables
-
-Copy the example environment file and customize it:
+## Quick start (Docker Compose)
 
 ```bash
-cp .env.example .env
+docker compose up -d --build
 ```
 
-Edit `.env` with your configuration:
+Then open <http://localhost:3000>.
 
-```env
-# Server configuration
-PORT=8080
-HOST=0.0.0.0
+The first start creates the schema, seeds the menu with sample products and
+creates the initial administrator account:
 
-# Database (update credentials as needed)
-DATABASE_URL=postgresql://tapeo:tapeo@localhost:5432/tapeo?sslmode=disable
+| Setting          | Value              |
+|------------------|--------------------|
+| Username         | `admin`            |
+| Password         | `tapeo-admin-2024` |
 
-# Session security (generate a random 32+ character string)
-SESSION_SECRET=your-random-32-character-secret-here
+(These come from `.env.example`; change them there before deploying.)
 
-# Admin credentials
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=your-secure-password
-
-# Paths
-STATIC_PATH=static
-MIGRATIONS_PATH=migrations
-
-# Logging
-RUST_LOG=info
-```
-
-### 3. Set Up PostgreSQL
-
-#### Option A: Using Docker Compose (Recommended)
-
-```bash
-# Start PostgreSQL container
-docker-compose up -d db
-
-# Wait for database to be ready
-docker-compose logs -f db
-```
-
-#### Option B: Local PostgreSQL
-
-1. Create the database and user:
-```bash
-sudo -u postgres psql -c "CREATE USER tapeo WITH PASSWORD 'tapeo';"
-sudo -u postgres psql -c "CREATE DATABASE tapeo OWNER tapeo;"
-sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE tapeo TO tapeo;"
-```
-
-2. Update `DATABASE_URL` in `.env` with your credentials.
-
-### 4. Build and Run
-
-```bash
-# Build the application
-cargo build --release
-
-# Run the application
-cargo run --release
-
-# Or use Docker
-docker-compose up --build
-```
-
-The application will be available at `http://localhost:8080`
-
-## Running the Application
-
-### Development Mode
-
-```bash
-# With hot reload (using cargo-watch)
-cargo watch -x run
-
-# Or just run normally
-cargo run
-```
-
-### Production Mode
-
-```bash
-# Build release binary
-cargo build --release
-
-# Run optimized binary
-./target/release/tapeo
-
-# Or use Docker in production
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-## Testing
-
-### Unit Tests (No Database Required)
-
-Run tests that don't need a database:
-
-```bash
-cargo test --test unit
-```
-
-### Integration Tests (Requires PostgreSQL)
-
-Integration tests require a running PostgreSQL database with matching credentials.
-
-1. Set up the test database:
-
-```bash
-# Update TAPEO_TEST_DB_URL in your environment
-export TAPEO_TEST_DB_URL="postgresql://postgres:postgres@localhost:5432/tapeo_test?sslmode=disable"
-
-# Or create .env.test:
-# TAPEO_TEST_DB_URL=postgresql://postgres:postgres@localhost:5432/tapeo_test?sslmode=disable
-```
-
-2. Run integration tests:
-
-```bash
-cargo test --test integration
-```
-
-### Smoke Tests
-
-Ensure the server is running first, then:
+Run the end-to-end smoke test against the running deployment:
 
 ```bash
 ./scripts/smoke-test.sh
 ```
 
-### Running All Tests
+Stop and remove everything (including the database volume):
 
 ```bash
-# Run all tests
-cargo test
-
-# With database tests (when PostgreSQL is available)
-TAPEO_TEST_DB_URL="postgresql://your-db-url" cargo test
+docker compose down -v
 ```
 
-## Project Structure
+## Configuration
 
-```
-tapeo/
-├── Cargo.toml           # Project manifest
-├── README.md            # This file
-├── .env.example         # Environment template
-├── Dockerfile           # Production container build
-├── docker-compose.yml   # Development services
-├── migrations/          # Database migrations
-│   ├── 001_create_schema.sql
-│   └── 002_seed_menu.sql
-├── src/
-│   ├── main.rs          # Application entry point
-│   ├── app.rs           # Server setup and routing
-│   ├── config.rs        # Configuration loading
-│   ├── db.rs            # Database connection pool
-│   ├── handlers.rs      # HTTP request handlers
-│   ├── models.rs        # Data structures
-│   ├── errors.rs        # Error types
-│   └── utils/
-│       ├── crypto.rs    # Password hashing, tokens
-│       └── validators.rs # Input validation
-├── static/              # Static assets
-│   ├── css/             # Stylesheets
-│   │   ├── variables.css  # Design tokens
-│   │   ├── main.css       # Public area styles
-│   │   └── admin.css      # Admin area styles
-│   └── js/              # JavaScript
-│       ├── public.js      # Public area logic
-│       └── admin.js       # Admin area logic
-├── templates/           # HTML templates
-└── tests/
-    ├── unit.rs          # Unit tests
-    └── integration/     # Integration tests
-        ├── main.rs
-        ├── test_menu.rs
-        ├── test_order.rs
-        ├── test_security.rs
-        └── test_look_and_feel.rs
-```
+All configuration is via environment variables. See `.env.example` for a fully
+commented template; `docker-compose.yml` ships working defaults.
 
-## API Endpoints
+| Variable          | Default                                | Purpose                                  |
+|-------------------|------------------------------------------|--------------------------------------------|
+| `LISTEN_ADDR`     | `0.0.0.0:8080`                           | Address the HTTP server binds to             |
+| `DATABASE_URL`    | `postgresql://tapeo:tapeo@localhost:5432/tapeo` | PostgreSQL connection string      |
+| `SESSION_SECRET`  | —                                          | Secret for session handling (change it!)     |
+| `COOKIE_SECURE`   | `0`                                        | Set to `1` to mark session cookies Secure    |
+| `ADMIN_USERNAME`  | `admin`                                    | Initial administrator username (first boot)  |
+| `ADMIN_PASSWORD`  | `tapeo-admin-2024`                         | Initial administrator password (first boot)  |
+| `STATIC_PATH`     | `static`                                   | Directory with static assets                 |
+| `MIGRATIONS_PATH` | `migrations`                               | Directory with numbered SQL migrations        |
+| `TEMPLATES_PATH`  | `templates`                                | Directory with HTML templates                 |
+| `RUST_LOG`        | `info`                                     | Log level (`trace`…`error`)                  |
 
-### Public API
+## Local development (without Docker)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/` | Home page |
-| GET | `/menu` | Menu page |
-| GET | `/api/menu` | JSON menu listing |
-| GET | `/api/menu/search?q=...` | Search menu items |
-| POST | `/api/orders` | Create a new order |
-| GET | `/health` | Health check |
-
-### Admin API
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/admin/login` | Admin login |
-| POST | `/admin/logout` | Admin logout |
-| GET | `/admin/dashboard` | Dashboard with KPIs |
-| GET | `/admin/orders` | Order management |
-| PUT | `/admin/orders/{id}/status` | Update order status |
-| GET | `/admin/reports` | Reports page |
-| GET | `/api/reports/cost` | Cost report JSON |
-| GET | `/api/reports/cost/export` | CSV export |
-
-## Configuration Reference
-
-| Variable | Description | Default | Required |
-|----------|-------------|---------|----------|
-| `PORT` | Server port | `8080` | No |
-| `HOST` | Server bind address | `0.0.0.0` | No |
-| `DATABASE_URL` | PostgreSQL connection string | - | Yes |
-| `SESSION_SECRET` | Secret for session hashing | - | Yes |
-| `ADMIN_USERNAME` | Admin login username | `admin` | No |
-| `ADMIN_PASSWORD` | Admin login password | - | Yes |
-| `STATIC_PATH` | Static files directory | `static` | No |
-| `MIGRATIONS_PATH` | Migrations directory | `migrations` | No |
-| `RUST_LOG` | Log level | `info` | No |
-
-## Order Status Workflow
-
-Orders progress through these statuses:
-1. **received** - Order placed
-2. **preparing** - Kitchen started preparation
-3. **ready** - Order ready for pickup
-4. **delivered** - Customer picked up order
-5. **cancelled** - Order cancelled
-
-## Security Features
-
-- **Password Hashing**: Argon2id with OWASP recommended parameters
-- **Session Management**: Server-side sessions with HttpOnly cookies
-- **CSRF Protection**: Token-based CSRF protection on state-changing operations
-- **SQL Injection Prevention**: Parameterized queries throughout
-- **XSS Prevention**: HTML escaping on user input
-- **Input Validation**: Server-side validation for all inputs
-
-## Troubleshooting
-
-### Database Connection Failed
-
-```
-error: password authentication failed for user "tapeo"
-```
-
-Ensure PostgreSQL is running and credentials in `.env` match your database setup.
-
-### Port Already in Use
-
-```
-error: Address already in use (os error 98)
-```
-
-Change the `PORT` environment variable or stop the process using port 8080.
-
-### Migrations Not Running
-
-Make sure `MIGRATIONS_PATH` points to the correct location of SQL migration files.
-
-### Integration Tests Fail
-
-Integration tests require a running PostgreSQL database. Run unit tests only with:
+Requirements: Rust 1.70+ and PostgreSQL 14+.
 
 ```bash
-cargo test --test unit
+# start a local database
+docker run -d --name tapeo-db -e POSTGRES_USER=tapeo -e POSTGRES_PASSWORD=tapeo \
+  -e POSTGRES_DB=tapeo -p 5432:5432 postgres:16-alpine
+
+# build and run the app
+export DATABASE_URL='postgresql://tapeo:tapeo@localhost:5432/tapeo?sslmode=disable'
+export SESSION_SECRET=dev-secret-value-please-change
+export ADMIN_USERNAME=admin ADMIN_PASSWORD=tapeo-admin-2024
+export LISTEN_ADDR=127.0.0.1:8080
+cargo run
+```
+
+The server applies pending migrations on startup and seeds the initial admin
+user on the first boot.
+
+## Tests
+
+Unit tests (no database required):
+
+```bash
+cargo test --lib
+```
+
+Integration tests spin the real server binary against a real PostgreSQL
+instance and exercise the HTTP API end to end:
+
+```bash
+docker run -d --name tapeo-test-db -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=postgres -p 55432:5432 postgres:16-alpine
+# wait until it accepts connections, then:
+TAPEO_TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:55432/postgres' \
+  cargo test --test integration
+docker rm -f tapeo-test-db
+```
+
+Each integration run creates a throwaway database and removes it afterwards.
+
+## Project layout
+
+```
+src/          Rust backend (router, handlers, repository, services, templates)
+templates/    Server-rendered HTML templates ({{key}} substitution engine)
+static/       CSS and plain JavaScript frontend assets
+migrations/   Numbered SQL migrations, applied in order at startup
+tests/        Integration tests against a real PostgreSQL over HTTP
+scripts/      Smoke test and dev helpers
 ```
 
 ## License
 
-MIT License - see LICENSE file for details.
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests for new functionality
-5. Ensure all tests pass
-6. Submit a pull request
-
-## Smoke Test
-
-A smoke test script (`scripts/smoke-test.sh`) is included to verify the basic functionality of the application.
-
-### Running the Smoke Test
-
-With the Docker stack running:
-
-```bash
-# Set the correct port if using different port
-export TAPEO_PORT=3500
-
-# Run the smoke test
-./scripts/smoke-test.sh
-```
-
-The smoke test:
-- Waits for the application to be ready
-- Tests API endpoints (health, menu, orders)
-- Verifies static assets (CSS, JS) are served correctly
-- Checks HTML page structure
-- Tests authentication flow (login page, protected pages)
-
-### Smoke Test Output
-
-A successful smoke test will show:
-```
-Testing application at: http://localhost:3000
-Application is ready!
-[✓] Health check
-[✓] Menu API
-[✓] Order creation
-[✓] Static assets (CSS, JS)
-[✓] HTML pages
-```
-
-### Smoke Test Requirements
-
-- Docker Compose stack must be running
-- Port must be accessible (default: 3000 or 3500 in development)
-- Environment variables must match docker-compose.yml setup
+MIT — see [LICENSE](LICENSE).

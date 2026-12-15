@@ -1,9 +1,7 @@
 # Build output
 /target
-**/*.rs.bk
 
-# Cargo artifacts
-Cargo.lock
+# Cargo artifacts: Cargo.lock IS committed for this application (binary crate)
 
 # Environment files (but keep .env.example)
 .env
@@ -22,10 +20,6 @@ Cargo.lock
 logs/
 *.log
 
-# Database files
-*.db
-*.sqlite
-
 # Test artifacts
 tmp/
 test-*.db
@@ -33,6 +27,3 @@ test-*.db
 # Coverage
 coverage/
 *.lcov
-
-# Docker volumes
-docker-compose volumes/

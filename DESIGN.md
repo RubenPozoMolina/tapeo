@@ -1,756 +1,307 @@
-# Tapeo - Technical Design Document
+# Tapeo — Technical Design
 
-## Overview
+Tapeo is a take-away food ordering web application:
 
-Tapeo is a take-away food ordering web application with a public customer-facing area and a private staff dashboard for cost reporting. The application is built with Rust (no web frameworks), plain HTML/CSS/JavaScript, and PostgreSQL.
+- **Public area**: customers browse the menu, build a cart and place a pickup order — no registration.
+- **Private area**: staff log in to view cost reports (totals, breakdowns by day / product / category) with CSV export, manage order statuses, and see a KPI dashboard.
 
-## Technology Stack
+This document fixes the stack, the project structure and the main components. It is the contract for the implementation phase.
 
-### Backend
-| Component | Choice | Rationale |
-|-----------|--------|-----------|
-| HTTP Server | `tiny_http` | Zero-framework requirement; simple, blocking I/O server that works reliably with standard library |
-| JSON | `serde` + `serde_json` | Standard serialization/deserialization |
-| Database | `tokio-postgres` + `postgres` | PostgreSQL driver with connection pooling support |
-| Password Hashing | `argon2` | Modern, memory-hard algorithm (preferred over bcrypt) |
-| Session Management | Custom with `rand` + `base64` | Secure random session tokens, HttpOnly cookies |
-| HTTP Utilities | `time` | Date/time handling for expiration, validation |
+---
 
-**Note:** We use `tiny_http` for the blocking server and spawn async tasks via `std::thread` for each request. Inside those threads we can use `tokio` runtime for database access. This respects the "no block_on inside async" rule because we spawn a fresh runtime per request.
+## 1. Technology Stack
 
-### Frontend
-| Component | Choice | Rationale |
-|-----------|--------|-----------|
-| Templates | Server-side HTML with `askama` (optional) or plain writes | Avoids framework; templates in files not strings |
-| Styling | Vanilla CSS with CSS Custom Properties | Design system, dark mode, responsive |
-| Interactivity | Vanilla JavaScript (ES6 modules) | No bundlers, no frameworks |
-| State | localStorage for cart | Persistent across sessions |
-| Data Fetching | `fetch()` API | Modern浏览器标准 |
+### Backend (Rust, **no web framework**)
+
+| Concern | Choice | Rationale |
+|---|---|---|
+| HTTP server | `tiny_http` (plain, synchronous worker threads) | Explicitly allowed low-level crate; not a framework. No actix/axum/rocket/warp/tide. |
+| Async runtime | `tokio` (rt-multi-thread), used **only** for database access | The postgres driver is async; we must not call `block_on` inside async code — instead async DB work runs on a dedicated tokio runtime owned by the app. |
+| Postgres driver | `tokio-postgres` with `deadpool-postgres` connection pool | Parameterized queries only (`$1`, `$2`, …); no string-built SQL. |
+| Money | `rust_decimal` | Exact arithmetic for costs, revenue, margins. Never floats for money. |
+| Password hashing | `argon2` (Argon2id, m=64 MiB, t=3, p=4) | Spec requires argon2 or bcrypt; argon2 chosen. |
+| Serialization | `serde` + `serde_json` | JSON endpoints and request bodies. |
+| Config | `env`-style manual parsing + `dotenvy` for local dev only | Env vars only; no config file in production. |
+| Logging | `tracing` + `tracing-subscriber` (JSON output) | Structured logging; no `println!` for diagnostics. |
+| Time | `chrono` / `time` | Pickup-time validation, report date ranges. |
+| Random | `rand` + `base64` | Session tokens, CSRF tokens, order numbers. |
+
+### Frontend (no frameworks, no bundler, no CDN)
+
+| Concern | Choice |
+|---|---|
+| Pages | Server-rendered HTML templates kept as **files** (`templates/`), rendered by a tiny in-house template renderer (simple `{{placeholder}}` substitution with automatic HTML escaping). No template framework dependency required; markup never lives in long Rust strings. |
+| Data | `fetch()` against JSON `/api/*` endpoints for dynamic parts (menu grid, reports). |
+| Styling | Plain CSS with `:root` custom properties (design system), one stylesheet per area plus a shared base. |
+| Scripts | Plain ES6 modules / classic scripts served from `static/js/`. |
+| Cart state | `localStorage` (survives reloads; synced to server only at checkout). |
+| Fonts/icons | System font stack; inline SVG icons and CSS gradients only. |
 
 ### Database
-| Component | Choice |
-|-----------|--------|
-| Database | PostgreSQL 15+ |
-| Migrations | SQL files in `migrations/` directory, applied in version order on startup |
-| Connection Pooling | `deadpool-postgres` or `bb8-postgres` |
+
+PostgreSQL 15+. Versioned SQL migrations in `migrations/`, applied automatically on startup in filename order, tracked in a `schema_migrations` table, each migration run inside a transaction.
 
 ### Testing
-| Component | Choice |
-|-----------|--------|
-| Unit Tests | Rust's built-in `#[test]` with `tokio-test` |
-| Integration Tests | Separate binary in `tests/` using `reqwest` + test PostgreSQL |
-| Visual Tests | Shell scripts with `curl` checking HTML structure, CSS class presence |
-| Screenshot Tests | Optional: Puppeteer or Playwright when available |
+
+- Unit tests (`#[cfg(test)]` in source): validators, escaping, CSV quoting, order-number generation, cost math.
+- Integration tests in `tests/` talking to the **real server over HTTP** against a **real PostgreSQL** (throwaway database per run, created/dropped by the harness).
+- `scripts/smoke-test.sh` for end-to-end verification of a running stack (docker compose).
 
 ### DevOps
-| Component | Choice |
-|-----------|--------|
-| Containerization | Docker multi-stage build |
-| Orchestration (dev) | docker-compose.yml with PostgreSQL service |
-| Environment | `.env` file (excluded from repo), `.env.example` committed |
 
-## Project Structure
+Multi-stage `Dockerfile` producing a small non-root image with a `HEALTHCHECK` hitting `/health`. `docker-compose.yml` with app + postgres (named volume, healthchecks). `.env.example` documents every variable.
+
+---
+
+## 2. Project Structure
 
 ```
 tapeo/
-├── Cargo.toml                    # Dependencies and workspace config
-├── Cargo.lock
-├── README.md                     # Setup, deployment, usage instructions
-├── DESIGN.md                     # This document
-├── .env.example                  # Template for environment variables
-├── .dockerignore
-├── Dockerfile                    # Multi-stage production build
-├── docker-compose.yml            # Local dev with PostgreSQL
+├── Cargo.toml                  # dependencies (see §1)
+├── DESIGN.md                   # this document
+├── README.md                   # run / deploy / test instructions
+├── LICENSE                     # MIT
+├── .env.example                # all configuration variables, documented
+├── .gitignore
+├── Dockerfile                  # multi-stage: cargo chef-style build → slim runtime
+├── docker-compose.yml          # app + postgres with volume & healthchecks
 ├── migrations/
-│   ├── 001_create_schema.sql     # Tables, indexes, constraints
-│   ├── 002_seed_menu.sql         # Sample categories, products, admin user
-│   └── 003_add_status_tracking.sql # Additional schema updates
+│   ├── 0001_create_schema.sql  # tables, constraints, indexes
+│   ├── 001_create_schema.sql    # schema: orders, order_items, users, categories, products
+│   ├── 002_seed_menu.sql        # sample categories and products with unit_cost + sale_price
+│   └── 003_seed_admin.sql       # initial administrator (hash from env via placeholders)
 ├── src/
-│   ├── main.rs                   # Entry point, server startup, migrations
-│   ├── config.rs                 # Environment variable parsing
-│   ├── errors.rs                 # Custom error types (Result aliases)
-│   ├── app.rs                    # Application initialization (DB pool, router)
-│   │
-│   ├── http/
-│   │   ├── mod.rs                # HTTP server setup
-│   │   ├── router.rs             # URL routing (no framework)
-│   │   ├── middleware.rs         # Auth middleware, CSRF, session handling
-│   │   ├── handlers/
-│   │   │   ├── mod.rs
-│   │   │   ├── public.rs         # Menu, cart, checkout handlers
-│   │   │   ├── auth.rs           # Login, logout, session handlers
-│   │   │   └── admin.rs          # Dashboard, reports, orders handlers
-│   │   └── responses.rs          # JSON/HTML response builders
-│   │
-│   ├── db/
-│   │   ├── mod.rs                # Connection pool, migrations runner
-│   │   ├── pool.rs               # Postgres connection pool
-│   │   ├── queries.rs            # SQL query functions (no raw SQL in handlers)
-│   │   └── models.rs             # Data structs for DB round-trips
-│   │
-│   ├── templates/
-│   │   ├── layout.html           # Base layout with header/footer
-│   │   ├── public/
-│   │   │   ├── home.html         # Landing page
-│   │   │   ├── menu.html         # Menu page with search/filter
-│   │   │   ├── cart.html         # Cart page
-│   │   │   ├── checkout.html     # Checkout form
-│   │   │   └── confirmation.html # Order confirmation
-│   │   └── admin/
-│   │       ├── layout.html       # Admin base layout (sidebar)
-│   │       ├── login.html        # Login page
-│   │       ├── dashboard.html    # Admin dashboard
-│   │       ├── orders.html       # Orders list with status management
-│   │       └── reports.html      # Cost reports page
-│   │
-│   ├── static/
-│   │   ├── css/
-│   │   │   ├── base.css          # Reset, CSS custom properties, typography
-│   │   │   ├── layout.css        # Grid/flex containers, responsive utilities
-│   │   │   ├── public.css        # Public area component styles
-│   │   │   └── admin.css         # Admin area component styles
-│   │   ├── js/
-│   │   │   ├── cart.js           # Cart logic, localStorage, quantity controls
-│   │   │   ├── menu.js           # Product filtering, search, add-to-cart
-│   │   │   ├── checkout.js       # Form validation, time slot picker
-│   │   │   └── admin.js          # Dashboard charts, report filters, CSV export
-│   │   └── images/
-│   │       ├── logo.svg          # Brand logo (inline in templates)
-│   │       └── placeholders/     # SVG placeholders for products
-│   │
-│   └── utils/
-│       ├── crypto.rs             # Session token generation, CSRF
-│       ├── html.rs               # HTML escaping utilities (XSS prevention)
-│       └── validators.rs         # Phone, name, date validation
-│
+│   ├── main.rs                 # entry: load config → init logging → run server
+│   ├── lib.rs                  # library root shared with the integration tests
+│   ├── config.rs               # Config::from_env() — every env var, validated
+│   ├── error.rs                # AppError enum → HTTP status mapping
+│   ├── logging.rs              # tracing subscriber setup
+│   ├── runtime.rs              # shared multi-thread tokio runtime bridge: tiny_http worker
+│   │                           #   threads call runtime::block_on from OUTSIDE the runtime
+│   ├── server.rs               # wires config, pool, router; tiny_http server loop
+│   ├── router.rs               # static route table (method + path segments), static files,
+│   │                           #   error rendering, catch_unwind around every handler
+│   ├── handlers_public.rs      # home, menu page, /api/menu, checkout, confirmation
+│   ├── handlers_admin.rs       # login/logout, /admin menu, dashboard, orders, reports
+│   ├── repository.rs           # all SQL access (deadpool pool, parameterized queries only)
+│   ├── model.rs                # domain structs + serde + DB row mapping
+│   ├── service.rs              # order placement and cost-report business logic
+│   ├── validation.rs           # order validation: availability, quantities, phone,
+│   │                           #   name, pickup-in-future, date ranges
+│   ├── session.rs              # in-memory session store (token → user, 12h TTL)
+│   ├── security.rs             # argon2id hash/verify, token generation, HTML escaping
+│   ├── template.rs             # file-based {{key}} template engine (values pre-escaped)
+│   └── web.rs                  # request/response helpers: JSON, redirects, cookies, queries
+├── templates/
+│   ├── home.html               # hero, how-it-works, footer
+│   ├── menu.html               # category chips, search, product grid, checkout form + summary
+│   ├── confirmation.html       # order number, items, pickup details
+│   ├── login.html              # centered card, error alert
+│   ├── admin-menu.html         # administration landing menu (post-login destination)
+│   ├── dashboard.html          # KPI cards
+│   ├── orders.html             # orders table with per-row status management
+│   └── reports.html            # date range picker, totals, by-day table, bar charts, CSV link
+├── static/
+│   ├── css/
+│   │   ├── base.css            # :root design tokens, reset, typography
+│   │   ├── public.css          # public area components
+│   │   └── admin.css           # private area components
+│   └── js/
+│       ├── common.js           # money formatting, escaping, toasts, nav toggle
+│       ├── cart.js             # localStorage cart, drawer, summary
+│       ├── menu.js             # fetch /api/menu, filter, search, add-to-cart, checkout
+│       └── admin.js            # status updates, reports rendering, CSV export
 ├── tests/
-│   ├── integration/
-│   │   ├── mod.rs                # Test setup (test server, test DB)
-│   │   ├── test_menu.rs          # Menu listing, availability, prices
-│   │   ├── test_order.rs         # Order flow, validation errors, confirmation
-│   │   ├── test_auth.rs          # Login/logout, protected routes
-│   │   ├── test_reports.rs       # Cost reports, CSV export, calculations
-│   │   ├── test_orders_admin.rs  # Orders list, status changes
-│   │   ├── test_security.rs      # CSRF, XSS escaping, SQL injection protection
-│   │   └── test_look_and_feel.rs # HTML structure, asset loading, class presence
-│   │
-│   ├── smoke/
-│   │   └── smoke_test.sh         # End-to-end shell smoke tests
-│   │
-│   └── fixtures/
-│       └── test_data.sql         # Test data setup/reset scripts
-│
+│   └── integration.rs          # spawns the real binary against a throwaway PostgreSQL DB,
+│                               #   exercises the full HTTP surface end to end
 └── scripts/
-    ├── smoke-test.sh             # Public smoke test wrapper
-    └── setup-dev.sh              # Optional dev setup helper
+    ├── smoke-test.sh           # end-to-end check against a running deployment
+    └── dev-server.sh           # local development helper
 ```
 
-## Database Schema
+---
 
-### Core Tables
+## 3. HTTP Layer Design (no framework)
+
+`tiny_http::Server::http(addr)` in `main.rs`; each request is served by a worker thread. There is **no `block_on` inside async code**: the process owns a single tokio multi-thread runtime (created in `app.rs`, stored in an `Arc`); synchronous handler code obtains the runtime via `Handle::block_on` **only from non-async worker threads** (tiny_http's own threads), which is the standard bridge — but to keep the rule airtight, DB access functions are exposed as `fn(...)` sync wrappers created once at startup that internally use `runtime.block_on` from the calling tiny_http worker thread (which is not inside the runtime). No handler ever spawns work into the runtime and waits on it with `block_on` from async context.
+
+### Routing
+
+A static route table in `handlers/mod.rs`:
+
+```
+(method, path-pattern) → handler
+```
+
+Path patterns support a few simple segments (e.g. `/order/{number}`, `/admin/orders/{id}/status`). Unknown paths → 404 HTML/JSON depending on `Accept`.
+
+### Request pipeline
+
+1. Parse request (path, query, headers, cookies, body with size limit).
+2. Structured access log entry (tracing JSON).
+3. Middleware chain for private routes: session cookie → user → CSRF (for mutating methods).
+4. Handler returns `Result<Response, AppError>`; `AppError` maps to 400/401/403/404/422/500 with JSON body for `/api/*` and styled HTML error page otherwise. Handlers must never panic: `catch_unwind` is used as a last-resort guard that logs and returns 500.
+
+### Endpoints
+
+**Public**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Home landing |
+| GET | `/menu` | Menu page |
+| GET | `/api/menu` | Menu JSON grouped by category |
+| POST | `/api/orders` | Create order (validates server-side) |
+| GET | `/order/{number}` | Confirmation page |
+| GET | `/health` | Health check (DB ping) |
+| GET | `/static/*` | CSS/JS/SVG assets with correct Content-Type |
+
+**Private (session cookie required; mutating ops also CSRF-checked)**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/login` | Login page |
+| POST | `/admin/login` | Form login → **303 redirect** to `/admin` on success; re-render login with error on failure |
+| POST | `/admin/logout` | Logout → 303 to `/admin/login` |
+| GET | `/admin` | Administration menu (post-login landing page) |
+| GET | `/admin/dashboard` | KPI cards (orders today, revenue, cost, margin) |
+| GET | `/admin/orders` | Orders list with status badges |
+| POST | `/admin/orders/{id}/status` | Change status (received/preparing/ready/delivered/cancelled) |
+| GET | `/admin/reports` | Cost report page (date range) |
+| GET | `/api/reports/cost?from=&to=` | Cost report JSON (totals, by day, by product, by category) |
+| GET | `/api/reports/cost.csv?from=&to=` | CSV export |
+
+Anonymous access to any private page → 303 to `/admin/login`; private API without session → 401 JSON. The tests cover both.
+
+---
+
+## 4. Database Schema
 
 ```sql
--- Categories: "Burgers", "Pizza", "Sides", "Drinks", "Desserts"
-CREATE TABLE categories (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL UNIQUE,
-    description TEXT,
-    display_order INT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Products (menu items)
-CREATE TABLE products (
-    id SERIAL PRIMARY KEY,
-    category_id INT NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
-    name VARCHAR(200) NOT NULL,
-    description TEXT NOT NULL,
-    unit_cost DECIMAL(10, 2) NOT NULL CHECK (unit_cost >= 0),
-    sale_price DECIMAL(10, 2) NOT NULL CHECK (sale_price > 0),
-    available BOOLEAN NOT NULL DEFAULT true,
-    display_order INT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Ingredients/Ingredients categories for cost breakdown
-CREATE TABLE ingredient_categories (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(100) NOT NULL UNIQUE
-);
-
--- Track ingredient costs per product (for margin calculation)
-CREATE TABLE product_ingredients (
-    product_id INT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    ingredient_category INT NOT NULL REFERENCES ingredient_categories(id),
-    cost DECIMAL(10, 2) NOT NULL,
-    PRIMARY KEY (product_id, ingredient_category)
-);
-
--- Customers (optional table; can also just store in orders)
-CREATE TABLE customers (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(200) NOT NULL,
-    phone VARCHAR(20) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Orders
-CREATE TABLE orders (
-    id SERIAL PRIMARY KEY,
-    order_number VARCHAR(20) NOT NULL UNIQUE,
-    customer_id INT REFERENCES customers(id),
-    customer_name VARCHAR(200) NOT NULL,
-    customer_phone VARCHAR(20) NOT NULL,
-    pickup_time TIMESTAMPTZ NOT NULL CHECK (pickup_time > NOW()),
-    notes TEXT,
-    status VARCHAR(20) NOT NULL DEFAULT 'received' 
-        CHECK (status IN ('received', 'preparing', 'ready', 'delivered', 'cancelled')),
-    total_cost DECIMAL(10, 2) NOT NULL,
-    total_revenue DECIMAL(10, 2) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Order items (line items)
-CREATE TABLE order_items (
-    id SERIAL PRIMARY KEY,
-    order_id INT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    product_id INT NOT NULL REFERENCES products(id),
-    quantity INT NOT NULL CHECK (quantity > 0),
-    unit_cost DECIMAL(10, 2) NOT NULL,
-    unit_price DECIMAL(10, 2) NOT NULL,
-    subtotal_cost DECIMAL(10, 2) NOT NULL,
-    subtotal_revenue DECIMAL(10, 2) NOT NULL
-);
-
--- Staff users
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
-    username VARCHAR(100) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL DEFAULT 'staff' CHECK (role IN ('admin', 'staff')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- Sessions (for token-based auth + HttpOnly cookies)
-CREATE TABLE sessions (
-    token VARCHAR(64) PRIMARY KEY,
-    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL
-);
-
--- Indexes
-CREATE INDEX idx_products_category ON products(category_id);
-CREATE INDEX idx_products_available ON products(available);
-CREATE INDEX idx_orders_status ON orders(status);
-CREATE INDEX idx_orders_pickup_time ON orders(pickup_time);
-CREATE INDEX idx_orders_created_at ON orders(created_at);
-CREATE INDEX idx_orders_customer_phone ON orders(customer_phone);
+categories(id, name UNIQUE, display_order)
+products(id, category_id FK, name, description,
+         unit_cost NUMERIC(10,2) CHECK >= 0,
+         sale_price NUMERIC(10,2) CHECK > 0,
+         available BOOLEAN DEFAULT true, display_order)
+ingredient_categories(id, name UNIQUE)
+product_ingredients(product_id FK, ingredient_category_id FK, cost NUMERIC(10,2),
+                    PRIMARY KEY (product_id, ingredient_category_id))
+orders(id, order_number UNIQUE, customer_name, customer_phone,
+       pickup_time TIMESTAMPTZ, notes,
+       status VARCHAR CHECK IN ('received','preparing','ready','delivered','cancelled'),
+       created_at TIMESTAMPTZ DEFAULT now())
+order_items(id, order_id FK CASCADE, product_id FK, quantity INT CHECK > 0,
+            unit_cost, unit_price,                 -- snapshot at order time
+            line_cost, line_revenue)
+users(id, username UNIQUE, password_hash TEXT, role CHECK IN ('admin','staff'))
+sessions are held in memory (token → user, 12h TTL)  -- restart clears sessions, acceptable at this scale
+schema_migrations(version INT PRIMARY KEY, applied_at)
 ```
 
-## API Design
+Key decisions:
 
-### Public Endpoints (no authentication required)
+- **Order items snapshot cost and price** at purchase time so historical reports stay correct even if the menu changes.
+- **Session tokens kept in memory** with a 12h TTL — a restart clears sessions, which is an acceptable trade-off at this scale and keeps the schema minimal.
+- Indexes on `orders(created_at)`, `orders(status)`, `products(category_id, available)`.
+- All queries are parameterized; no SQL string concatenation anywhere (enforced in review + tests).
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/` | Home page (landing) |
-| GET | `/menu` | Menu page (all products, with search/filter) |
-| GET | `/api/menu` | JSON menu data (grouped by category) |
-| GET | `/api/products/{id}` | Single product JSON |
-| POST | `/api/orders` | Place new order (JSON body) |
-| GET | `/order/{number}` | Order confirmation page |
+### Seed data
 
-### Private Endpoints (require session authentication)
+Migration `0002/0003` insert sample categories (Starters, Mains, Drinks) and products with unit costs and sale prices. `003_seed_admin.sql` creates the initial administrator using the argon2 hash supplied through the environment; the migration runner substitutes the `{{ADMIN_USERNAME}}` / `{{ADMIN_PASSWORD_HASH}}` placeholders before execution (the hash is computed in Rust, never stored in the repo).
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/admin` | Admin menu/dashboard |
-| GET | `/admin/login` | Login page |
-| POST | `/admin/login` | Login submission (form) |
-| POST | `/admin/logout` | Logout (form) |
-| GET | `/admin/dashboard` | Dashboard with KPIs |
-| GET | `/admin/orders` | Orders list |
-| PUT | `/admin/orders/{id}/status` | Update order status |
-| GET | `/admin/reports` | Cost reports page |
-| GET | `/api/reports/cost` | JSON cost report (date range) |
-| GET | `/api/reports/cost.csv` | CSV export of cost report |
-| GET | `/api/reports/by-day` | Breakdown by day |
-| GET | `/api/reports/by-product` | Breakdown by product |
-| GET | `/api/reports/by-category` | Breakdown by ingredient category |
+---
 
-### Health Check
+## 5. Authentication, Sessions, CSRF
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/health` | Health check for Docker/container orchestration |
+1. **Login**: verify Argon2id hash → create an in-memory session (12h TTL).
+2. **Cookie**: `tapeo_session=<token>; HttpOnly; SameSite=Strict; Path=/` (`Secure` toggleable via `COOKIE_SECURE=1` for HTTPS deployments).
+3. **CSRF**: a per-session token embedded as a hidden `_csrf` field in every private form; verified on all mutating private requests.
+4. **Logout**: drop the session, clear the cookie, 303 to the login page.
+5. Failed login: re-render the login form with a generic error message (no user enumeration).
 
-## HTTP Server Architecture
+---
 
-Since we cannot use web frameworks, we implement a minimal HTTP layer:
+## 6. Validation (server-side, authoritative)
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    tiny_http server                      │
-│              (listening on PORT from env)                │
-└─────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────┐
-│                    Router                                │
-│  Route based on path + method → handler function         │
-│  Example: GET /api/menu → handlers::public::get_menu    │
-└─────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────┐
-│                  Middleware Stack                        │
-│  - Session cookie extraction & validation               │
-│  - CSRF token verification (POST/PUT only)              │
-│  - Auth requirement check (admin routes)                │
-│  - Logging                                              │
-└─────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────┐
-│                    Handler                               │
-│  - Extract query/body parameters                        │
-│  - Validate input                                       │
-│  - Call DB layer                                        │
-│  - Return (Response or Error)                           │
-└─────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────┐
-│                   Database Pool                          │
-│         (deadpool-postgres connection pool)              │
-└─────────────────────────────────────────────────────────┘
-```
+Order submission is validated in `validation.rs` and errors are returned field-by-field (HTTP 422 JSON `{errors: {field: message}}`):
 
-## Session & Authentication Design
+| Rule | Error |
+|---|---|
+| Product ids exist and are available | `product unavailable` |
+| quantity ≥ 1 and ≤ 100 per line | `invalid quantity` |
+| customer name non-empty, ≤ 200 chars | `invalid name` |
+| phone matches loose E.164/digits pattern (7–15 digits) | `invalid phone` |
+| pickup time parses and is strictly in the future (within 30 days) | `pickup time must be in the future` |
+| notes ≤ 1000 chars | `notes too long` |
 
-1. **Password Storage**: Argon2id with params `m=65536, t=3, p=4` (OWASP recommendations)
-2. **Session Tokens**: 32-byte cryptographically random tokens, base64-encoded (43 chars)
-3. **Cookie**: `Set-Cookie: session=<token>; HttpOnly; Secure; SameSite=Lax; Path=/`
-4. **Session Expiry**: 24 hours, with automatic cleanup of expired sessions
-5. **CSRF Protection**: 
-   - Generate CSRF token on login, store in session
-   - Require `X-CSRF-Token` header (AJAX) or `_csrf` form field for state-changing requests
-   - Compare submitted token against session token
+Prices/costs are never taken from the client — totals are computed from DB values.
 
-## Error Handling
+---
 
-```rust
-// errors.rs - Error enum for application
-pub enum AppError {
-    BadRequest(String),
-    NotFound(String),
-    Unauthorized,
-    Forbidden,
-    ValidationError(Vec<String>),
-    DatabaseError(postgres::Error),
-    InternalError(String),
-}
+## 7. Reports
 
-// Implement Into<Response> to convert errors to appropriate HTTP responses
-// - 400 for BadRequest
-// - 401 for Unauthorized
-// - 403 for Forbidden
-// - 404 for NotFound
-// - 422 for ValidationError
-// - 500 for DatabaseError/InternalError
-```
+`GET /api/reports/cost?from=YYYY-MM-DD&to=YYYY-MM-DD` returns:
 
-All handlers return `Result<Response, AppError>`, never panic.
-
-## CSS Design System
-
-### Custom Properties (`:root`)
-
-```css
-:root {
-    /* Colors - warm food palette */
-    --color-brand: #e4572e;         /* Tomato red/paprika */
-    --color-brand-hover: #c9451d;
-    --color-secondary: #1a3628;     /* Deep green/charcoal */
-    --color-background: #fff8f0;    /* Cream */
-    --color-surface: #ffffff;
-    --color-text: #1d1d1d;
-    --color-text-muted: #6b6b6b;
-    --color-success: #2d6a4f;
-    --color-warning: #d97706;
-    --color-error: #dc2626;
-    
-    /* Typography */
-    --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    --font-size-sm: 0.875rem;
-    --font-size-base: 1rem;
-    --font-size-lg: 1.125rem;
-    --font-size-xl: 1.25rem;
-    --font-size-2xl: 1.5rem;
-    --font-size-3xl: 2rem;
-    --font-size-4xl: 2.5rem;
-    --font-weight-bold: 700;
-    --font-weight-semi: 600;
-    
-    /* Spacing - 8px scale */
-    --space-1: 0.25rem;   /* 4px */
-    --space-2: 0.5rem;    /* 8px */
-    --space-3: 0.75rem;   /* 12px */
-    --space-4: 1rem;      /* 16px */
-    --space-5: 1.25rem;   /* 20px */
-    --space-6: 1.5rem;    /* 24px */
-    --space-8: 2rem;      /* 32px */
-    --space-10: 2.5rem;   /* 40px */
-    --space-12: 3rem;     /* 48px */
-    --space-16: 4rem;     /* 64px */
-    
-    /* Layout */
-    --max-width: 1120px;
-    --border-radius-sm: 8px;
-    --border-radius: 12px;
-    --border-radius-lg: 16px;
-    --border-radius-pill: 999px;
-    
-    /* Shadows */
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
-    --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.15);
-    
-    /* Transitions */
-    --transition-fast: 150ms ease;
-    --transition: 200ms ease;
-    
-    /* Z-index */
-    --z-sticky: 100;
-    --z-drawer: 200;
-    --z-modal: 300;
-    --z-toast: 400;
-}
-
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-    :root {
-        --color-background: #1a1a1a;
-        --color-surface: #2a2a2a;
-        --color-text: #f5f5f5;
-        --color-text-muted: #b0b0b0;
-    }
-}
-
-/* Reduced motion */
-@media (prefers-reduced-motion: reduce) {
-    :root {
-        --transition-fast: 0ms;
-        --transition: 0ms;
-    }
+```json
+{
+  "totals":   { "cost": 0, "revenue": 0, "margin": 0 },
+  "by_day":   [ { "date": "...", "cost": 0, "revenue": 0, "margin": 0 } ],
+  "by_product":[ { "product": "...", "quantity": 0, "cost": 0, "revenue": 0, "margin": 0 } ],
+  "by_category":[ { "category": "...", "cost": 0, "revenue": 0, "margin": 0 } ]
 }
 ```
 
-## Migration Strategy
+- `revenue = Σ line_revenue`, `cost = Σ line_cost`, `margin = revenue − cost` (NUMERIC arithmetic).
+- Only orders with status ≠ `cancelled` count toward reports (delivered/preparing/ready/received included); the filter rule is documented in the UI and asserted by tests.
+- Empty range (`from > to`) → 422 with a clear message; the UI prevents it via quick ranges (today / last 7 days / last 30 days).
+- CSV export uses RFC 4180 quoting, `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment`.
 
-Migrations are applied automatically on application startup:
+---
 
-1. Read migration files from `migrations/` directory
-2. Sort by filename prefix (001_, 002_, etc.)
-3. Check `schema_migrations` table for applied migrations
-4. Execute pending migrations in order within a transaction
-5. Create `schema_migrations` table if it doesn't exist
+## 8. Frontend Design System
 
-```rust
-// migrations.rs - Migration runner
-pub fn run_migrations(pool: &Pool) -> Result<(), MigrationError> {
-    let client = pool.get().await?;
-    
-    // Create schema_migrations table if not exists
-    client.execute(
-        "CREATE TABLE IF NOT EXISTS schema_migrations (version INT PRIMARY KEY)",
-        &[],
-    )?;
-    
-    // Read and sort migration files
-    let migrations = read_migration_files("migrations/")?;
-    
-    for migration in migrations {
-        let applied: Option<i32> = client.query_one(
-            "SELECT version FROM schema_migrations WHERE version = $1",
-            &[&migration.version],
-        ).await?.get(0);
-        
-        if applied.is_none() {
-            // Execute migration within transaction
-            client.transaction(|tx| {
-                tx.execute(&migration.sql, &[])?;
-                tx.execute(
-                    "INSERT INTO schema_migrations (version) VALUES ($1)",
-                    &[&migration.version],
-                )
-            })?;
-        }
-    }
-    
-    Ok(())
-}
-```
+`:root` custom properties (single source of truth, checked by look-and-feel tests):
 
-## Environment Variables
+- **Palette**: brand `--brand: #e4572e` (paprika/tomato), secondary deep green `#1a3c34`, cream background `#fff8f0`, white surfaces, neutral grey scale, semantic `--success/--warning/--error`, dark scheme via `@media (prefers-color-scheme: dark)`.
+- **Type**: system font stack, heavier weights for headings, fluid type scale.
+- **Spacing**: 8px scale (`--space-1..8`). **Radii**: 12px cards, 999px pills. **Shadows**: soft layered. **Transitions**: 150–200ms, disabled under `prefers-reduced-motion`.
+- **Layout**: max content width 1120px; responsive breakpoints at 720px (hamburger nav) and 360px min-width support.
+- **Semantic class names everywhere**: `site-header`, `site-nav`, `hero`, `product-card`, `btn btn-primary`, `cart-drawer`, `badge`, `data-table`, `admin-sidebar`, `kpi-card`, `toast`, `skeleton`, `empty-state`, `error-state`. Every class used in markup or JS-built DOM is defined in the stylesheet (verified by tests).
 
-```env
-# Server
-PORT=3000
-HOST=0.0.0.0
+Pages follow the mandatory look-and-feel spec: sticky translucent header with inline SVG logo and cart badge; hero + 3-step "How it works" strip + popular dishes on the home page; category chips, search, product grid with skeletons/empty/error states on the menu page; slide-in cart drawer (full page on mobile) persisted in `localStorage`; two-column checkout with time-slot selector; admin area with sidebar (top bar on mobile), KPI cards, zebra tables with sticky headers, status badges, SVG bar charts, CSV button, centered login card.
 
-# Database
-DATABASE_URL=postgresql://tapeo:tapeo@localhost:5432/tapeo?sslmode=disable
+---
 
-# Session
-SESSION_SECRET=your-very-secure-random-string-here  # 32+ random bytes
+## 9. Security Checklist
 
-# Admin (for seeding)
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=ChangeMeInDevelopment!2024
+- SQL injection: parameterized queries only; no string-built SQL.
+- XSS: all server-rendered values HTML-escaped by the renderer; client code uses `textContent` (never `innerHTML` with user data).
+- CSRF: token required on every mutating private request.
+- Passwords: Argon2id; sessions and CSRF tokens stored hashed.
+- Errors: no stack traces or SQL in responses; details go to structured logs.
+- Body size limits on POST; timeouts on the HTTP server.
 
-# Static file path (for Docker)
-STATIC_PATH=/app/static
-MIGRATIONS_PATH=/app/migrations
-```
+## 10. Configuration (environment variables)
 
-## Docker Configuration
+| Variable | Default (dev) | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `postgres://tapeo:tapeo@localhost:5432/tapeo` | Postgres connection |
+| `LISTEN_ADDR` | `0.0.0.0:8080` | Bind address |
+| `ADMIN_USERNAME` | `admin` | Seeded administrator user |
+| `ADMIN_PASSWORD` | — (required for seeding) | Used to compute the Argon2 hash at seed time |
+| `SESSION_SECRET` | — (required) | HMAC pepper: session/CSRF tokens are stored in the DB as `HMAC(SESSION_SECRET, token)` so a DB leak cannot be replayed; app refuses to start without it |
+| `STATIC_PATH` | `./static` (image: `/app/static`) | Static files location |
+| `MIGRATIONS_PATH` | `./migrations` (image: `/app/migrations`) | Migrations location |
+| `RUST_LOG` | `info` | Log level |
+| `COOKIE_SECURE` | `false` locally / `true` in compose | Secure cookie flag |
 
-### Dockerfile (multi-stage)
+No secrets are committed; `.env.example` documents all of them.
 
-```dockerfile
-# Builder stage
-FROM rust:1.75 as builder
-WORKDIR /app
-COPY . .
-RUN cargo build --release
+## 11. Testing Plan
 
-# Production stage
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN useradd --create-home --shell /bin/bash tapeo
+- `cargo test --test integration` starts the **real binary** on an ephemeral port against a **throwaway database** created by the harness (dropped afterwards), then exercises over HTTP: menu listing with seeded products; every order validation error; confirmation number; health; login success/failure; 303 landing on the administration menu; logout; anonymous rejection of all private routes; report math against known fixtures; empty/invalid date ranges; CSV headers/content; status changes; CSRF enforcement; XSS escaping; look-and-feel per page (valid HTML with title + viewport meta, every `<link>`/`<script src>`/`<img src>` returns 200 with correct Content-Type and non-empty body, design-token presence, landmarks, media queries). If a headless Chromium is available, screenshots of menu/cart/login/admin are taken and unstyled pages fail the test.
+- `scripts/smoke-test.sh` runs the same critical path against a running `docker compose up` stack.
 
-# Copy dependencies first (layer caching)
-COPY --from=builder /app/target/release/tapeo /usr/local/bin/
-COPY --from=builder /app/migrations /app/migrations
-COPY --from=builder /app/static /app/static
+## 12. Docker
 
-USER tapeo
-WORKDIR /app
-
-ENV PORT=8080
-ENV STATIC_PATH=/app/static
-ENV MIGRATIONS_PATH=/app/migrations
-
-EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
-
-CMD ["tapeo"]
-```
-
-### docker-compose.yml
-
-```yaml
-version: '3.8'
-
-services:
-  tapeo:
-    build: .
-    ports:
-      - "3000:8080"
-    environment:
-      - DATABASE_URL=postgresql://tapeo:tapeo@db:5432/tapeo
-      - SESSION_SECRET=dev-development-secret-change-in-production
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=tapeo-admin-2024
-      - PORT=8080
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=tapeo
-      - POSTGRES_PASSWORD=tapeo
-      - POSTGRES_DB=tapeo
-    volumes:
-      - tapeo_db:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tapeo"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  tapeo_db:
-```
-
-## Testing Strategy
-
-### Unit Tests (in `src/`)
-
-- Input validation functions
-- Cost calculation logic
-- Session token generation
-- HTML escaping functions
-
-### Integration Tests (in `tests/`)
-
-Tests run against a real PostgreSQL instance (test database or separate schema).
-
-**Test structure:**
-```rust
-// tests/integration/test_order.rs
-use reqwest::Client;
-use crate::integration::setup_test_server;
-
-#[tokio::test]
-async fn should_place_valid_order() {
-    let (_server, base_url) = setup_test_server().await;
-    let client = Client::new();
-    
-    // Order request
-    let response = client.post(format!("{}/api/orders", base_url))
-        .json(&serde_json::json!({
-            "products": [{"id": 1, "quantity": 2}],
-            "customer_name": "John Doe",
-            "customer_phone": "+1234567890",
-            "pickup_time": "2024-12-15T18:00:00Z"
-        }))
-        .send()
-        .await
-        .unwrap();
-    
-    assert!(response.status().is_success());
-    let body = response.json::<serde_json::Value>().await.unwrap();
-    assert!(body["order_number"].is_string());
-}
-```
-
-### Smoke Tests (smoke-test.sh)
-
-```bash
-#!/bin/bash
-# scripts/smoke-test.sh
-
-set -e
-
-BASE_URL="${Tapeo_BASE_URL:-http://localhost:3000}"
-
-echo "=== Smoke Test Suite ==="
-
-# 1. Menu listing
-echo "Testing menu listing..."
-curl -sf "$BASE_URL/api/menu" | jq '.' >/dev/null
-
-# 2. Asset loading
-echo "Testing assets..."
-curl -sf "$BASE_URL/static/css/public.css" -o /dev/null
-curl -sf "$BASE_URL/static/js/menu.js" -o /dev/null
-
-# 3. Place order
-echo "Testing order placement..."
-ORDER_RESPONSE=$(curl -sf -X POST "$BASE_URL/api/orders" -H "Content-Type: application/json" \
-    -d '{"products":[{"id":1,"quantity":1}],"customer_name":"Test","customer_phone":"+1234567890","pickup_time":"2099-12-31T23:59:59Z"}')
-
-echo "Order placed: $ORDER_RESPONSE"
-
-# 4. Admin login
-echo "Testing admin login..."
-SESSION_COOKIE=$(curl -sf -X POST "$BASE_URL/admin/login" \
-    -H "Content-Type: application/x-www-form-urlencoded" \
-    -d "username=admin&password=tapeo-admin-2024" \
-    -c - | grep session | cut -f 7-)
-
-# 5. Verify admin dashboard access
-echo "Testing admin dashboard..."
-curl -sf -b "session=$SESSION_COOKIE" "$BASE_URL/admin/dashboard" -o /dev/null
-
-# 6. Test report
-echo "Testing cost report..."
-curl -sf -b "session=$SESSION_COOKIE" "$BASE_URL/api/reports/cost?from=2024-01-01&to=2099-12-31" -o /dev/null
-
-# 7. Test CSV export
-echo "Testing CSV export..."
-curl -sf -b "session=$SESSION_COOKIE" "$BASE_URL/api/reports/cost.csv?from=2024-01-01&to=2099-12-31" -o /dev/null
-
-# 8. Test anonymous rejection
-echo "Testing anonymous rejection..."
-if curl -sf "$BASE_URL/admin/dashboard" -o /dev/null; then
-    echo "FAIL: Anonymous access to admin should be rejected"
-    exit 1
-fi
-
-echo "=== All smoke tests passed ==="
-```
-
-## Implementation Phases
-
-### Phase 1: Foundation
-- Project scaffolding
-- Database setup and migrations
-- Connection pooling
-- Basic HTTP server with routing
-
-### Phase 2: Public API
-- Menu listing endpoints
-- Order creation with validation
-- Order confirmation pages
-
-### Phase 3: Authentication
-- User seeding
-- Login/logout
-- Session management
-- Auth middleware
-
-### Phase 4: Admin Features
-- Dashboard
-- Orders management
-- Cost reports
-- CSV export
-
-### Phase 5: Frontend Polish
-- Responsive layouts
-- Cart drawer
-- Form validation
-- Dark mode support
-
-### Phase 6: Testing
-- Unit tests
-- Integration tests
-- Smoke tests
-- Visual look-and-feel tests
-
-### Phase 7: DevOps
-- Docker build optimization
-- Health checks
-- Documentation
-- README updates
-
-## Security Considerations
-
-1. **SQL Injection**: All queries use parameterized statements (`?` or `$1` placeholders)
-2. **XSS**: User input escaped before HTML output via `html_escape()` function
-3. **CSRF**: Tokens required for state-changing operations in admin area
-4. **Passwords**: Argon2id hashing with secure parameters
-5. **Session Security**: HttpOnly + Secure + SameSite cookies
-6. **Input Validation**: Server-side validation for all inputs (name, phone, dates, quantities)
-7. **Error Handling**: No stack traces or sensitive data in error responses
-8. **Logging**: Structured logs, no secrets or passwords
-
-## Performance Considerations
-
-1. **Connection Pooling**: Reuse database connections
-2. **Static Files**: Served as embedded resources or from disk (no recompilation)
-3. **Caching**: Menu data cached with short TTL (optional)
-4. **Lazy Loading**: Cart drawer loads on demand
-5. **Pagination**: Order lists support pagination for large datasets
+Multi-stage Dockerfile: `rust:slim` builder (cached dependency layer) → `debian:bookworm-slim` (or `gcr.io/distroless` if static linking holds) runtime, non-root user, copies the binary **plus `static/` and `migrations/`**, sets `STATIC_PATH`/`MIGRATIONS_PATH` defaults that work in the image, `EXPOSE 8080`, `HEALTHCHECK` curling `/health`. `docker-compose.yml` wires app + `postgres:16-alpine` with a named volume, `pg_isready` healthcheck and `depends_on: condition: service_healthy`.

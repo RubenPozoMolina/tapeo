@@ -1,78 +1,105 @@
-<section class="admin-header">
-    <h1>Cost Reports</h1>
-    <p>Analyze revenue, costs, and profit margins</p>
-</section>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{page_title}}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body class="{{body_class}}" data-has-report="{{has_report}}" data-report-json="{{report_json}}">
+<a class="visually-hidden" href="#main">Skip to main content</a>
 
-<div class="report-filters">
-    <div class="date-range-picker">
-        <div class="filter-group">
-            <label for="start-date">Start Date</label>
-            <input type="date" id="start-date" class="date-input">
-        </div>
-        <div class="filter-group">
-            <label for="end-date">End Date</label>
-            <input type="date" id="end-date" class="date-input">
-        </div>
+<div class="admin-shell">
+  <aside class="admin-sidebar" aria-label="Administration navigation">
+    <a class="admin-brand" href="/admin">
+      <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4572e"/><text x="16" y="22" text-anchor="middle" font-size="16" fill="#fff">T</text></svg>
+      <span>{{brand}} staff</span>
+    </a>
+    <nav class="admin-nav">
+      <a class="admin-nav-link" href="/admin/dashboard" data-nav="dashboard">Dashboard</a>
+      <a class="admin-nav-link" href="/admin/orders" data-nav="orders">Orders</a>
+      <a class="admin-nav-link admin-nav-link-active" href="/admin/reports" data-nav="reports" aria-current="page">Cost reports</a>
+      <a class="admin-nav-link" href="/" target="_blank" rel="noopener">View shop</a>
+    </nav>
+    <div class="admin-sidebar-footer">
+      <span class="admin-username" title="{{username}}">{{username}}</span>
+      <form method="post" action="/admin/logout">
+        <button class="btn btn-sm btn-danger" type="submit">Log out</button>
+      </form>
     </div>
-    
-    <div class="quick-ranges">
-        <button class="quick-range" data-days="1">Today</button>
-        <button class="quick-range" data-days="7">Last 7 Days</button>
-        <button class="quick-range" data-days="30">Last 30 Days</button>
-        <button class="quick-range" data-days="90">Last 90 Days</button>
-    </div>
-    
-    <div class="report-actions">
-        <button class="btn btn-primary" id="generate-report">Generate Report</button>
-        <button class="btn btn-outline" id="export-csv">Export CSV</button>
-    </div>
+  </aside>
+
+  <main class="admin-main" id="main">
+    <h1 class="admin-page-title">Cost reports</h1>
+
+    <form class="report-toolbar" method="get" action="/admin/reports" data-report-form>
+      <div class="field">
+        <label class="field-label" for="from">From</label>
+        <input class="field-input" id="from" name="from" type="date" value="{{from}}">
+      </div>
+      <div class="field">
+        <label class="field-label" for="to">To</label>
+        <input class="field-input" id="to" name="to" type="date" value="{{to}}">
+      </div>
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-secondary" href="/api/reports/cost/csv" data-csv-link>Export CSV</a>
+    </form>
+
+    {{report_error_block}}
+
+    <section class="report-section" aria-labelledby="totals-title">
+      <h2 class="report-section-title" id="totals-title">Totals</h2>
+      <div class="kpi-grid" data-report-totals>
+        <article class="kpi-card">
+          <span class="kpi-label">Cost</span>
+          <span class="kpi-value" data-total-cost>&mdash;</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Revenue</span>
+          <span class="kpi-value" data-total-revenue>&mdash;</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Margin</span>
+          <span class="kpi-value kpi-value-positive" data-total-margin>&mdash;</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="report-section" aria-labelledby="by-day-title">
+      <h2 class="report-section-title" id="by-day-title">By day</h2>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th scope="col">Day</th><th scope="col">Items</th><th scope="col">Cost</th><th scope="col">Revenue</th><th scope="col">Margin</th></tr>
+          </thead>
+          <tbody data-report-by-day>
+            <tr class="data-empty-row"><td colspan="5">No data for the selected range.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="report-section" aria-labelledby="by-product-title">
+      <h2 class="report-section-title" id="by-product-title">By product</h2>
+      <div class="bar-chart" data-report-by-product>
+        <p class="empty-state-text">No data for the selected range.</p>
+      </div>
+    </section>
+
+    <section class="report-section" aria-labelledby="by-category-title">
+      <h2 class="report-section-title" id="by-category-title">By category</h2>
+      <div class="bar-chart" data-report-by-category>
+        <p class="empty-state-text">No data for the selected range.</p>
+      </div>
+    </section>
+  </main>
 </div>
 
-<div class="report-summary" id="report-summary">
-    <div class="section-header">
-        <h2 class="section-title">Summary</h2>
-    </div>
-    
-    <div class="summary-cards">
-        <div class="summary-card">
-            <span class="summary-label">Total Revenue</span>
-            <span class="summary-value revenue">$0.00</span>
-        </div>
-        <div class="summary-card">
-            <span class="summary-label">Total Cost</span>
-            <span class="summary-value cost">$0.00</span>
-        </div>
-        <div class="summary-card">
-            <span class="summary-label">Gross Margin</span>
-            <span class="summary-value margin">0%</span>
-        </div>
-        <div class="summary-card">
-            <span class="summary-label">Total Orders</span>
-            <span class="summary-value">0</span>
-        </div>
-    </div>
-</div>
-
-<div class="report-charts" id="report-charts">
-    <div class="section-header">
-        <h2 class="section-title">Revenue Overview</h2>
-    </div>
-    
-    <div class="chart-container">
-        <div class="chart-empty">
-            <p>Select a date range to generate reports</p>
-        </div>
-    </div>
-</div>
-
-<div class="report-breakdown" id="report-breakdown">
-    <div class="section-header">
-        <h2 class="section-title">Category Breakdown</h2>
-    </div>
-    
-    <div class="chart-container">
-        <div class="chart-empty">
-            <p>Select a date range to generate reports</p>
-        </div>
-    </div>
-</div>
+<div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

@@ -1,45 +1,46 @@
-
 services:
-  tapeo:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tapeo
+      POSTGRES_PASSWORD: tapeo
+      POSTGRES_DB: tapeo
+    volumes:
+      - tapeo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tapeo -d tapeo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
     build:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "${TAPEO_HTTP_PORT:-3000}:8080"
     environment:
-      - DATABASE_URL=postgresql://tapeo:tapeo@db:5432/tapeo
-      - SESSION_SECRET=dev-session-secret-change-in-production-32chars
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=tapeo-admin-2024
-      - PORT=8080
-      - STATIC_PATH=/app/static
-      - MIGRATIONS_PATH=/app/migrations
-      - RUST_LOG=debug
+      LISTEN_ADDR: 0.0.0.0:8080
+      COOKIE_SECURE: "0"
+      DATABASE_URL: postgresql://tapeo:tapeo@postgres:5432/tapeo
+      SESSION_SECRET: change-this-to-a-random-32-character-string-in-production
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: tapeo-admin-2024
+      STATIC_PATH: /app/static
+      MIGRATIONS_PATH: /app/migrations
+      TEMPLATES_PATH: /app/templates
+      RUST_LOG: info
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
-    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-  db:
-    image: postgres:15-alpine
-    environment:
-      - POSTGRES_USER=tapeo
-      - POSTGRES_PASSWORD=tapeo
-      - POSTGRES_DB=tapeo
-    volumes:
-      - tapeo_db:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tapeo"]
-      interval: 5s
+      test: ["CMD", "/usr/local/bin/tapeo-healthcheck"]
+      interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 20s
     restart: unless-stopped
 
 volumes:
-  tapeo_db:
+  tapeo-postgres-data:

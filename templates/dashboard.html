@@ -1,100 +1,75 @@
-<section class="admin-header">
-    <h1>Dashboard</h1>
-    <p>Welcome back! Here's what's happening today.</p>
-</section>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{page_title}}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body class="{{body_class}}">
+<a class="visually-hidden" href="#main">Skip to main content</a>
 
-<div class="kpi-grid">
-    <div class="kpi-card kpi-orders">
-        <div class="kpi-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-            </svg>
-        </div>
-        <div class="kpi-content">
-            <span class="kpi-value" id="kpi-orders">0</span>
-            <span class="kpi-label">Orders Today</span>
-        </div>
+<div class="admin-shell">
+  <aside class="admin-sidebar" aria-label="Administration navigation">
+    <a class="admin-brand" href="/admin">
+      <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4572e"/><text x="16" y="22" text-anchor="middle" font-size="16" fill="#fff">T</text></svg>
+      <span>{{brand}} staff</span>
+    </a>
+    <nav class="admin-nav">
+      <a class="admin-nav-link admin-nav-link-active" href="/admin/dashboard" data-nav="dashboard" aria-current="page">Dashboard</a>
+      <a class="admin-nav-link" href="/admin/orders" data-nav="orders">Orders</a>
+      <a class="admin-nav-link" href="/admin/reports" data-nav="reports">Cost reports</a>
+      <a class="admin-nav-link" href="/" target="_blank" rel="noopener">View shop</a>
+    </nav>
+    <div class="admin-sidebar-footer">
+      <span class="admin-username" title="{{username}}">{{username}}</span>
+      <form method="post" action="/admin/logout">
+        <button class="btn btn-sm btn-danger" type="submit">Log out</button>
+      </form>
     </div>
-    
-    <div class="kpi-card kpi-revenue">
-        <div class="kpi-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-            </svg>
-        </div>
-        <div class="kpi-content">
-            <span class="kpi-value" id="kpi-revenue">$0.00</span>
-            <span class="kpi-label">Revenue</span>
-        </div>
+  </aside>
+
+  <main class="admin-main" id="main">
+    <h1 class="admin-page-title">Dashboard</h1>
+
+    <div class="kpi-grid">
+      <article class="kpi-card">
+        <span class="kpi-label">Orders today</span>
+        <span class="kpi-value">{{orders_today}}</span>
+        <span class="kpi-hint">Received since midnight UTC</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Open orders</span>
+        <span class="kpi-value">{{open_orders}}</span>
+        <span class="kpi-hint">Not yet delivered or cancelled</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Revenue today</span>
+        <span class="kpi-value">{{revenue_today}}</span>
+        <span class="kpi-hint">Sale prices of today's orders</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Cost today</span>
+        <span class="kpi-value">{{cost_today}}</span>
+        <span class="kpi-hint">Ingredient cost snapshot</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Margin today</span>
+        <span class="kpi-value kpi-value-positive">{{margin_today}}</span>
+        <span class="kpi-hint">Revenue minus cost</span>
+      </article>
     </div>
-    
-    <div class="kpi-card kpi-cost">
-        <div class="kpi-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/>
-                <path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/>
-            </svg>
-        </div>
-        <div class="kpi-content">
-            <span class="kpi-value" id="kpi-cost">$0.00</span>
-            <span class="kpi-label">Cost</span>
-        </div>
-    </div>
-    
-    <div class="kpi-card kpi-margin">
-        <div class="kpi-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-            </svg>
-        </div>
-        <div class="kpi-content">
-            <span class="kpi-value" id="kpi-margin">$0.00</span>
-            <span class="kpi-label">Margin</span>
-        </div>
-    </div>
+
+    <p><a class="btn btn-primary" href="/admin/orders">Manage orders</a>
+       <a class="btn btn-secondary" href="/admin/reports">Open cost reports</a></p>
+  </main>
 </div>
 
-<div class="section">
-    <div class="section-header">
-        <h2 class="section-title">Recent Orders</h2>
-        <a href="/admin/orders" class="btn btn-outline btn-sm">View All →</a>
-    </div>
-    
-    <div id="recent-orders">
-        <div class="empty-state">
-            <p>No recent orders today</p>
-        </div>
-    </div>
-</div>
-
-<div class="action-grid">
-    <a href="/admin/orders" class="action-card">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-        </svg>
-        <span>Manage Orders</span>
-    </a>
-    
-    <a href="/admin/reports" class="action-card">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M18 20V10M12 20V4M6 20v-6"/>
-        </svg>
-        <span>View Reports</span>
-    </a>
-    
-    <a href="/admin/csv-export" class="action-card">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-        </svg>
-        <span>Export Data</span>
-    </a>
-    
-    <a href="/menu" class="action-card">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>
-            <path d="M3 6h18"/>
-            <path d="M16 10a4 4 0 01-8 0"/>
-        </svg>
-        <span>View Menu</span>
-    </a>
-</div>
+<div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

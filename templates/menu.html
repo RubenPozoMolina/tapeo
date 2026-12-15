@@ -1,95 +1,140 @@
-<section class="menu-header">
-    <h1>Our Menu</h1>
-    <p class="menu-subtitle">Fresh ingredients, delicious dishes, ready when you are</p>
-    
-    <div class="menu-controls">
-        <div class="search-container">
-            <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"/>
-                <path d="M21 21l-4.35-4.35"/>
-            </svg>
-            <input type="search" id="menu-search" placeholder="Search menu..." aria-label="Search menu">
-        </div>
-        
-        <div class="category-filters" id="category-filters">
-            <button class="chip chip-active" data-category="all" aria-pressed="true">All</button>
-            <button class="chip" data-category="1" aria-pressed="false">Burgers</button>
-            <button class="chip" data-category="2" aria-pressed="false">Pizzas</button>
-            <button class="chip" data-category="3" aria-pressed="false">Salads</button>
-            <button class="chip" data-category="4" aria-pressed="false">Asian</button>
-            <button class="chip" data-category="5" aria-pressed="false">Desserts</button>
-            <button class="chip" data-category="6" aria-pressed="false">Beverages</button>
-        </div>
-    </div>
-</section>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{page_title}}</title>
+  <meta name="description" content="Tapeo menu — browse by category and order take-away food for pickup.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8D%A2%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/public.css">
+</head>
+<body class="{{body_class}}">
+<a class="visually-hidden" href="#main">Skip to main content</a>
 
-<div class="products-grid" id="products-container" aria-live="polite">
-    <div class="skeleton-grid">
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-        <div class="product-card skeleton">
-            <div class="product-image skeleton-box"></div>
-            <div class="product-info">
-                <div class="skeleton-title skeleton-box"></div>
-                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
-                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
-            </div>
-        </div>
-    </div>
-</div>
+<header class="site-header">
+  <nav class="site-nav container" aria-label="Main navigation">
+    <a class="brand" href="/">
+      <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#e4572e"/><text x="16" y="22" text-anchor="middle" font-size="16" fill="#fff">T</text></svg>
+      <span>{{brand}}</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" data-nav-toggle>
+      <span class="visually-hidden">Toggle navigation</span>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <ul class="nav-links" id="nav-links" data-nav-links>
+      <li><a class="nav-link" href="/">Home</a></li>
+      <li><a class="nav-link nav-link-active" href="/menu">Menu</a></li>
+      <li>
+        <button class="btn btn-secondary btn-sm cart-button" type="button" data-cart-open aria-haspopup="dialog">
+          Cart <span class="cart-count" data-cart-count hidden>0</span>
+        </button>
+      </li>
+      <li><a class="nav-link nav-link-staff" href="/admin/login">Staff</a></li>
+    </ul>
+  </nav>
+</header>
 
-<div class="hidden" id="error-state">
-    <div class="error-state">
-        <h3>Unable to load menu</h3>
-        <p>Something went wrong. Please try again.</p>
-        <button class="btn btn-primary" onclick="location.reload()">Retry</button>
-    </div>
-</div>
+<main id="main" class="container">
+  <h1 class="visually-hidden">Menu</h1>
 
-<div class="hidden" id="empty-state">
-    <div class="empty-state">
-        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
-        <h3>No products available</h3>
-        <p>Please check back later.</p>
+  <div class="menu-toolbar">
+    <div class="chip-row" role="group" aria-label="Filter by category" data-chip-row>
+      <span class="skeleton chip" aria-hidden="true">&nbsp;&nbsp;&nbsp;&nbsp;</span>
     </div>
-</div>
+    <label class="visually-hidden" for="menu-search">Search dishes</label>
+    <input class="search-input" id="menu-search" type="search" placeholder="Search dishes…" data-menu-search autocomplete="off">
+  </div>
+
+  <section id="menu-sections" aria-live="polite">
+    <div class="products-grid" data-menu-loading>
+      <div class="skeleton product-card" aria-hidden="true">&nbsp;</div>
+      <div class="skeleton product-card" aria-hidden="true">&nbsp;</div>
+      <div class="skeleton product-card" aria-hidden="true">&nbsp;</div>
+      <div class="skeleton product-card" aria-hidden="true">&nbsp;</div>
+    </div>
+  </section>
+
+  <section class="checkout-section" id="checkout" aria-labelledby="checkout-title" hidden>
+    <h2 class="section-title" id="checkout-title">Checkout</h2>
+    <div class="checkout-layout">
+      <form class="checkout-form-card" novalidate data-checkout-form>
+        <div class="field">
+          <label class="field-label" for="customer-name">Your name <span aria-hidden="true">*</span></label>
+          <input class="field-input" id="customer-name" name="customer_name" type="text" required
+                 autocomplete="name" maxlength="200" aria-describedby="customer-name-error">
+          <p class="field-error" id="customer-name-error" data-error-for="customer_name" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="customer-phone">Phone <span aria-hidden="true">*</span></label>
+          <input class="field-input" id="customer-phone" name="customer_phone" type="tel" required
+                 autocomplete="tel" placeholder="600 123 456" aria-describedby="customer-phone-error">
+          <p class="field-error" id="customer-phone-error" data-error-for="customer_phone" hidden></p>
+        </div>
+        <fieldset class="field">
+          <legend class="field-label">Pickup time <span aria-hidden="true">*</span></legend>
+          <div class="time-slot-grid" data-time-slots></div>
+          <input type="hidden" name="pickup_time" data-pickup-value>
+          <p class="field-error" data-error-for="pickup_time" hidden></p>
+        </fieldset>
+        <div class="field">
+          <label class="field-label" for="order-notes">Notes for the kitchen</label>
+          <textarea class="field-input" id="order-notes" name="notes" rows="3" maxlength="1000"
+                    placeholder="Allergies, spice level, anything else…" aria-describedby="notes-error"></textarea>
+          <p class="field-error" data-error-for="notes" hidden></p>
+        </div>
+        <p class="field-error form-level-error" data-form-error role="alert" hidden></p>
+        <button class="btn btn-primary btn-block" type="submit" data-submit-button disabled>Place order</button>
+      </form>
+
+      <aside class="order-summary-card" aria-label="Order summary">
+        <h3 class="summary-title">Order summary</h3>
+        <div class="cart-items" data-summary-items>
+          <p class="empty-state-text">Your cart is empty.</p>
+        </div>
+        <div class="cart-footer">
+          <div class="cart-total-row"><span>Total</span><strong data-summary-total>&euro;0.00</strong></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div>
+      <p class="footer-title">{{brand}}</p>
+      <p class="footer-text">Take-away ordering without the queue. Order ahead, collect when it is ready.</p>
+    </div>
+    <div>
+      <p class="footer-title">Explore</p>
+      <a class="footer-link" href="/menu">Menu</a>
+      <a class="footer-link" href="/">Home</a>
+      <a class="footer-link" href="/admin/login">Staff login</a>
+    </div>
+    <div>
+      <p class="footer-title">About</p>
+      <p class="footer-text">&copy; {{year}} {{brand}}. All prices include VAT.</p>
+    </div>
+  </div>
+</footer>
+
+<div class="cart-overlay" data-cart-overlay hidden></div>
+<aside class="cart-drawer" role="dialog" aria-modal="true" aria-label="Shopping cart" data-cart-drawer hidden>
+  <div class="cart-drawer-header">
+    <h2 class="cart-drawer-title">Your cart</h2>
+    <button class="cart-drawer-close" type="button" data-cart-close aria-label="Close cart">&times;</button>
+  </div>
+  <div class="cart-items" data-cart-items></div>
+  <div class="cart-footer">
+    <div class="cart-total-row"><span>Total</span><strong data-cart-total>&euro;0.00</strong></div>
+    <a class="btn btn-primary btn-block" href="#checkout" data-go-checkout>Checkout</a>
+  </div>
+</aside>
+
+<div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/cart.js"></script>
+<script src="/static/js/menu.js"></script>
+</body>
+</html>
