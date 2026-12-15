@@ -1,9 +1,11 @@
-//! Tapeo - Web application library for a take-away food company
-//! 
-//! This module provides the core functionality for the Tapeo application.
-//! The actual server logic is in main.rs for simplicity.
+//! Tapeo - Takeaway Food Ordering System
+//!
+//! A web application for ordering takeaway food with admin management.
 
+pub mod config;
+pub mod db;
+pub mod app;
+pub mod errors;
+pub mod handlers;
 pub mod models;
-pub mod auth;
-pub mod validation;
-pub mod error;
+pub mod utils;

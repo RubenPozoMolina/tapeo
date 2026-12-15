@@ -1,0 +1,95 @@
+<section class="menu-header">
+    <h1>Our Menu</h1>
+    <p class="menu-subtitle">Fresh ingredients, delicious dishes, ready when you are</p>
+    
+    <div class="menu-controls">
+        <div class="search-container">
+            <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="M21 21l-4.35-4.35"/>
+            </svg>
+            <input type="search" id="menu-search" placeholder="Search menu..." aria-label="Search menu">
+        </div>
+        
+        <div class="category-filters" id="category-filters">
+            <button class="chip chip-active" data-category="all" aria-pressed="true">All</button>
+            <button class="chip" data-category="1" aria-pressed="false">Burgers</button>
+            <button class="chip" data-category="2" aria-pressed="false">Pizzas</button>
+            <button class="chip" data-category="3" aria-pressed="false">Salads</button>
+            <button class="chip" data-category="4" aria-pressed="false">Asian</button>
+            <button class="chip" data-category="5" aria-pressed="false">Desserts</button>
+            <button class="chip" data-category="6" aria-pressed="false">Beverages</button>
+        </div>
+    </div>
+</section>
+
+<div class="products-grid" id="products-container" aria-live="polite">
+    <div class="skeleton-grid">
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+        <div class="product-card skeleton">
+            <div class="product-image skeleton-box"></div>
+            <div class="product-info">
+                <div class="skeleton-title skeleton-box"></div>
+                <div class="skeleton-desc skeleton-box skeleton-box-sm"></div>
+                <div class="skeleton-price skeleton-box skeleton-box-sm"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="hidden" id="error-state">
+    <div class="error-state">
+        <h3>Unable to load menu</h3>
+        <p>Something went wrong. Please try again.</p>
+        <button class="btn btn-primary" onclick="location.reload()">Retry</button>
+    </div>
+</div>
+
+<div class="hidden" id="empty-state">
+    <div class="empty-state">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <h3>No products available</h3>
+        <p>Please check back later.</p>
+    </div>
+</div>

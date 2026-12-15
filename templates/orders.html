@@ -1,0 +1,54 @@
+<section class="admin-header">
+    <h1>All Orders</h1>
+    <p>Manage and track all customer orders</p>
+</section>
+
+<div class="section orders-section">
+    <div class="section-header">
+        <h2 class="section-title">Order List</h2>
+        
+        <div class="orders-filters">
+            <div class="filter-group">
+                <label for="filter-status">Filter by Status</label>
+                <select class="filter-select" id="filter-status">
+                    <option value="all">All Orders</option>
+                    <option value="received">Received</option>
+                    <option value="preparing">Preparing</option>
+                    <option value="ready">Ready</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="cancelled">Cancelled</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="filter-date">Date Range</label>
+                <input type="date" class="date-input" id="filter-date">
+            </div>
+        </div>
+    </div>
+    
+    <div class="data-table-container">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Order #</th>
+                    <th>Customer</th>
+                    <th>Phone</th>
+                    <th>Pickup Time</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="orders-table-body">
+                <tr>
+                    <td colspan="7" class="empty-state">
+                        <div class="loading-state">
+                            <div class="spinner"></div>
+                            <p>Loading orders...</p>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

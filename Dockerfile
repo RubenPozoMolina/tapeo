@@ -1,51 +1,66 @@
 # Build stage
-FROM rust:1.89-bookworm AS builder
-
-WORKDIR /build
-
-# Copy manifest files first for better caching
-COPY Cargo.toml Cargo.lock* ./
-
-# Copy source code
-COPY src/ ./src/
-COPY migrations/ ./migrations/
-COPY static/ ./static/
-
-# Build release binary
-RUN cargo build --release
-
-# Runtime stage
-FROM debian:bookworm-slim
-
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    wget \
-    && rm -rf /var/lib/apt/lists/* \
-    && addgroup --gid 1000 tapeo \
-    && adduser --uid 1000 --gid 1000 --home /app --shell /bin/bash tapeo
+FROM rust:latest AS builder
 
 WORKDIR /app
 
-# Copy built binary
-COPY --from=builder /build/target/release/tapeo /app/tapeo
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# Copy static assets and migrations
-COPY --from=builder /build/static /app/static
-COPY --from=builder /build/migrations /app/migrations
+# Copy project files
+COPY Cargo.toml Cargo.lock* ./
+COPY src/ ./src/
+COPY migrations/ ./migrations/
+COPY static/ ./static/
+COPY templates/ ./templates/
 
-# Set ownership
+# Build the application
+RUN cargo build --release
+
+# Production stage
+FROM debian:bookworm-slim AS production
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && apt-get clean
+
+# Create non-root user and group explicitly
+RUN groupadd --gid 1000 tapeo \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash tapeo
+
+WORKDIR /app
+
+# Copy binary from builder
+COPY --from=builder /app/target/release/tapeo /usr/local/bin/tapeo
+
+# Copy migrations and static files
+COPY --from=builder /app/migrations /app/migrations
+COPY --from=builder /app/static /app/static
+COPY --from=builder /app/templates /app/templates
+
+# Set ownership to non-root user
 RUN chown -R tapeo:tapeo /app
 
-# Switch to non-root user
 USER tapeo
+
+# Environment variables with defaults
+ENV PORT=8080
+ENV HOST=0.0.0.0
+ENV STATIC_PATH=/app/static
+ENV MIGRATIONS_PATH=/app/migrations
+ENV RUST_LOG=info
 
 # Expose port
 EXPOSE 8080
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --spider http://127.0.0.1:8080/health || exit 1
+    CMD curl -f http://localhost:8080/health || exit 1
 
-# Start the application
-CMD ["/app/tapeo"]
+# Run the application
+CMD ["tapeo"]

@@ -1,43 +1,38 @@
 # Build output
-/target/
-**/target/
+/target
+**/*.rs.bk
 
-# Environment files
+# Cargo artifacts
+Cargo.lock
+
+# Environment files (but keep .env.example)
 .env
 .env.local
 .env.*.local
 
-# Rust
-*.pdb
-*.exe
-
-# IDE
+# IDE and editor files
 .idea/
 .vscode/
 *.swp
 *.swo
+*~
+.DS_Store
 
 # Logs
-*.log
 logs/
+*.log
 
 # Database files
 *.db
 *.sqlite
-*.sqlite3
 
-# OS
-.DS_Store
-Thumbs.db
-
-# Test fixtures
-test-db-*.db
+# Test artifacts
+tmp/
+test-*.db
 
 # Coverage
-*.gcno
-*.gcda
-*.lcov
 coverage/
+*.lcov
 
-# Cargo lock in non-binaries (keep at root)
-!**/Cargo.lock
+# Docker volumes
+docker-compose volumes/

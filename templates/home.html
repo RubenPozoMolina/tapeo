@@ -1,0 +1,188 @@
+{{> base.html }}
+{{* This is a comment - the actual template will be rendered by the Rust code using the base structure *}}
+
+<section class="hero-section">
+    <div class="hero-content">
+        <h1 class="hero-title">Fresh Food, Quick Pickup</h1>
+        <p class="hero-tagline">Delicious take-away food, ready when you are. Order online, skip the line.</p>
+        <div class="hero-actions">
+            <a href="/menu" class="btn btn-primary btn-lg">Order Now</a>
+            <a href="#how-it-works" class="btn btn-secondary btn-lg">How It Works</a>
+        </div>
+    </div>
+    <div class="hero-decoration" aria-hidden="true">
+        <svg class="decor-circle" viewBox="0 0 300 300" fill="none" stroke="white" stroke-width="2" opacity="0.15">
+            <circle cx="150" cy="150" r="140"/>
+        </svg>
+        <svg class="decor-leaf" viewBox="0 0 200 200" fill="none" stroke="white" stroke-width="2" opacity="0.15">
+            <path d="M100 20C60 60 40 100 40 140c0 40 20 60 60 60 40 0 60-20 60-60 0-40-20-80-60-120z"/>
+        </svg>
+    </div>
+</section>
+
+<section class="how-it-works-section" id="how-it-works">
+    <h2 class="section-title">How It Works</h2>
+    <p class="section-subtitle">Order in just a few simple steps</p>
+    
+    <div class="steps-container">
+        <div class="step-card">
+            <div class="step-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0"/>
+                </svg>
+            </div>
+            <h3 class="step-title">1. Browse Menu</h3>
+            <p class="step-description">Explore our wide selection of fresh, delicious dishes.</p>
+        </div>
+        
+        <div class="step-card">
+            <div class="step-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                </svg>
+            </div>
+            <h3 class="step-title">2. Place Your Order</h3>
+            <p class="step-description">Select your items, customize if needed, and choose pickup time.</p>
+        </div>
+        
+        <div class="step-card">
+            <div class="step-icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M5 8l7 6 7-6M5 8a2 2 0 114 0v8M19 8v8"/>
+                </svg>
+            </div>
+            <h3 class="step-title">3. Quick Pickup</h3>
+            <p class="step-description">Collect your order at the scheduled time. No waiting in line!</p>
+        </div>
+    </div>
+</section>
+
+<section class="popular-section">
+    <div class="section-header">
+        <h2 class="section-title">Popular Choices</h2>
+        <a href="/menu" class="btn btn-outline">View Full Menu →</a>
+    </div>
+    
+    <div class="popular-grid">
+        <div class="popular-item">
+            <div class="product-image">
+                <span class="product-initial" style="background: linear-gradient(135deg, #e4572e, #c9451d);">C</span>
+            </div>
+            <h3 class="product-name">Classic Burger</h3>
+            <p>Juicy beef patty with lettuce, tomato and special sauce</p>
+            <p class="product-price">$8.99</p>
+        </div>
+        
+        <div class="popular-item">
+            <div class="product-image">
+                <span class="product-initial" style="background: linear-gradient(135deg, #e4572e, #c9451d);">M</span>
+            </div>
+            <h3 class="product-name">Margherita Pizza</h3>
+            <p>Classic Italian pizza with fresh mozzarella and basil</p>
+            <p class="product-price">$12.99</p>
+        </div>
+        
+        <div class="popular-item">
+            <div class="product-image">
+                <span class="product-initial" style="background: linear-gradient(135deg, #e4572e, #c9451d);">C</span>
+            </div>
+            <h3 class="product-name">Caesar Salad</h3>
+            <p>Crisp romaine, parmesan, croutons with Caesar dressing</p>
+            <p class="product-price">$9.99</p>
+        </div>
+        
+        <div class="popular-cta">
+            <div class="step-icon" style="width: 80px; height: 80px;">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14"/>
+                </svg>
+            </div>
+            <h3>View All Items</h3>
+            <a href="/menu" class="btn btn-primary">See Full Menu</a>
+        </div>
+    </div>
+</section>
+
+<style>
+/* Inline styles for popular section items */
+.popular-item {
+    background: var(--color-bg-alt);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    transition: transform var(--transition-base), box-shadow var(--transition-base);
+}
+
+.popular-item:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+}
+
+.popular-item .product-image {
+    aspect-ratio: 4 / 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.popular-item .product-initial {
+    font-size: 4rem;
+    font-weight: 700;
+    color: white;
+    opacity: 0.9;
+}
+
+.popular-item h3 {
+    margin: 0;
+    font-size: var(--text-lg);
+}
+
+.popular-item p {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.popular-item .product-price {
+    margin: var(--space-3) 0 var(--space-3);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    color: var(--color-brand);
+    padding: 0 var(--space-4) var(--space-4);
+}
+
+.popular-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: var(--color-bg-alt);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    padding: var(--space-8);
+    height: 100%;
+    min-height: 280px;
+}
+
+.popular-cta h3 {
+    margin: var(--space-4) 0;
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-6);
+    flex-wrap: wrap;
+    gap: var(--space-4);
+}
+
+.popular-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-6);
+    max-width: var(--max-width);
+    margin: 0 auto var(--space-8);
+}
+</style>

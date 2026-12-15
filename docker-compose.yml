@@ -1,41 +1,45 @@
+
 services:
   tapeo:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "8080:8080"
     environment:
-      - TAPEO_LISTEN_ADDR=0.0.0.0:8080
-      - TAPEO_DATABASE_URL=postgresql://tapeo:tapeo_secret@db:5432/tapeo
-      - TAPEO_SESSION_SECRET=dev-secret-change-in-production-min-32-chars-for-security
-      - TAPEO_ADMIN_USERNAME=admin
-      - TAPEO_ADMIN_PASSWORD=changeme
-      - TAPEO_STATIC_PATH=/app/static
-      - TAPEO_MIGRATION_PATH=/app/migrations
+      - DATABASE_URL=postgresql://tapeo:tapeo@db:5432/tapeo
+      - SESSION_SECRET=dev-session-secret-change-in-production-32chars
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=tapeo-admin-2024
+      - PORT=8080
+      - STATIC_PATH=/app/static
+      - MIGRATIONS_PATH=/app/migrations
+      - RUST_LOG=debug
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "-O", "-", "http://127.0.0.1:8080/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
 
   db:
-    image: postgres:16-alpine
+    image: postgres:15-alpine
     environment:
-      - POSTGRES_DB=tapeo
       - POSTGRES_USER=tapeo
-      - POSTGRES_PASSWORD=tapeo_secret
+      - POSTGRES_PASSWORD=tapeo
+      - POSTGRES_DB=tapeo
     volumes:
-      - tapeo_data:/var/lib/postgresql/data
+      - tapeo_db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tapeo"]
       interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 10s
+    restart: unless-stopped
 
 volumes:
-  tapeo_data:
+  tapeo_db:

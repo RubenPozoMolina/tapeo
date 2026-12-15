@@ -1,0 +1,78 @@
+<section class="admin-header">
+    <h1>Cost Reports</h1>
+    <p>Analyze revenue, costs, and profit margins</p>
+</section>
+
+<div class="report-filters">
+    <div class="date-range-picker">
+        <div class="filter-group">
+            <label for="start-date">Start Date</label>
+            <input type="date" id="start-date" class="date-input">
+        </div>
+        <div class="filter-group">
+            <label for="end-date">End Date</label>
+            <input type="date" id="end-date" class="date-input">
+        </div>
+    </div>
+    
+    <div class="quick-ranges">
+        <button class="quick-range" data-days="1">Today</button>
+        <button class="quick-range" data-days="7">Last 7 Days</button>
+        <button class="quick-range" data-days="30">Last 30 Days</button>
+        <button class="quick-range" data-days="90">Last 90 Days</button>
+    </div>
+    
+    <div class="report-actions">
+        <button class="btn btn-primary" id="generate-report">Generate Report</button>
+        <button class="btn btn-outline" id="export-csv">Export CSV</button>
+    </div>
+</div>
+
+<div class="report-summary" id="report-summary">
+    <div class="section-header">
+        <h2 class="section-title">Summary</h2>
+    </div>
+    
+    <div class="summary-cards">
+        <div class="summary-card">
+            <span class="summary-label">Total Revenue</span>
+            <span class="summary-value revenue">$0.00</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Total Cost</span>
+            <span class="summary-value cost">$0.00</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Gross Margin</span>
+            <span class="summary-value margin">0%</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Total Orders</span>
+            <span class="summary-value">0</span>
+        </div>
+    </div>
+</div>
+
+<div class="report-charts" id="report-charts">
+    <div class="section-header">
+        <h2 class="section-title">Revenue Overview</h2>
+    </div>
+    
+    <div class="chart-container">
+        <div class="chart-empty">
+            <p>Select a date range to generate reports</p>
+        </div>
+    </div>
+</div>
+
+<div class="report-breakdown" id="report-breakdown">
+    <div class="section-header">
+        <h2 class="section-title">Category Breakdown</h2>
+    </div>
+    
+    <div class="chart-container">
+        <div class="chart-empty">
+            <p>Select a date range to generate reports</p>
+        </div>
+    </div>
+</div>
