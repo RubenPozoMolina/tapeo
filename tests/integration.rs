@@ -32,7 +32,7 @@ impl TestEnvironment {
     async fn start() -> Self {
         let admin_database_url = std::env::var("TAPEO_TEST_DATABASE_URL")
             .unwrap_or_else(|_| "postgresql://postgres:postgres@localhost:5432/postgres".to_string());
-        let database_name = format!("tapeo_it_{}", std::process::id());
+        let database_name = unique_database_name();
 
         // (Re)create a clean database for this test run.
         let maintenance = connect_postgres(&admin_database_url).await;
@@ -100,7 +100,7 @@ fn spawn_server(database_url: &str, port: u16) -> std::process::Child {
         .env("TEMPLATES_PATH", "templates")
         .env("RUST_LOG", "warn")
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::inherit())
         .spawn()
         .expect("failed to spawn tapeo server; is the binary built?")
 }
@@ -122,7 +122,9 @@ async fn wait_for_health(base_url: &str) {
 
 /// Connects to PostgreSQL and spawns the connection task.
 async fn connect_postgres(url: &str) -> tokio_postgres::Client {
-    let (client, connection) = tokio_postgres::connect(url, NoTls).await.expect("connect postgres");
+    let (client, connection) = tokio_postgres::connect(url, NoTls)
+        .await
+        .expect("connect postgres");
     tokio::spawn(async move {
         let _ = connection.await;
     });
@@ -139,6 +141,21 @@ fn host_of(url: &str) -> String {
 fn free_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
+}
+
+/// Builds a database name that is unique across concurrently running tests.
+fn unique_database_name() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+    // PostgreSQL folds unquoted identifiers to lowercase, so keep the whole
+    // name lowercase to guarantee the connection URL matches the catalog.
+    let thread = format!("{:?}", std::thread::current().id())
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect::<String>();
+    format!("tapeo_it_{}_{}_{}", std::process::id(), thread, sequence)
 }
 
 fn future_pickup() -> String {
@@ -578,4 +595,169 @@ async fn look_and_feel(env: &TestEnvironment) {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let html = body_text(response).await;
     assert!(html.contains("base.css"), "error page uses the design system");
+}
+// ============================================================ extra coverage
+
+/// HTTP method discipline: wrong methods on known paths must not succeed.
+#[tokio::test]
+async fn wrong_http_methods_are_rejected() {
+    let env = TestEnvironment::start().await;
+    wait_for_health(&env.base_url).await;
+
+    // POST to a GET-only page path.
+    let response = env
+        .anonymous_client
+        .post(env.url("/api/menu"))
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        response.status().as_u16() >= 400,
+        "POST /api/menu must not succeed, got {}",
+        response.status()
+    );
+
+    // GET on the order-creation API.
+    let response = env.anonymous_client.get(env.url("/api/orders")).send().await.unwrap();
+    assert!(
+        response.status().as_u16() >= 400,
+        "GET /api/orders must not succeed, got {}",
+        response.status()
+    );
+
+    // DELETE on the admin orders page.
+    let response = env
+        .anonymous_client
+        .delete(env.url("/admin/orders"))
+        .send()
+        .await
+        .unwrap();
+    assert!(response.status().as_u16() >= 400);
+}
+
+/// Order quantity edge cases: zero, negative and huge quantities are refused.
+#[tokio::test]
+async fn order_quantity_edge_cases() {
+    let env = TestEnvironment::start().await;
+    let menu: Value = env.anonymous_client.get(env.url("/api/menu")).send().await.unwrap().json().await.unwrap();
+    let product_id = first_available_product_id(&menu);
+
+    for quantity in [0, -1, 10000] {
+        let response = env
+            .anonymous_client
+            .post(env.url("/api/orders"))
+            .json(&json!({
+                "customer_name": "Quantity Tester",
+                "customer_phone": "600123456",
+                "pickup_time": future_pickup(),
+                "items": [{"product_id": product_id, "quantity": quantity}]
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "quantity {} must be rejected",
+            quantity
+        );
+    }
+}
+
+/// SQL injection payloads in customer data are stored as inert text.
+#[tokio::test]
+async fn sql_injection_payloads_are_inert() {
+    let env = TestEnvironment::start().await;
+    let menu: Value = env.anonymous_client.get(env.url("/api/menu")).send().await.unwrap().json().await.unwrap();
+    let product_id = first_available_product_id(&menu);
+
+    let response = env
+        .anonymous_client
+        .post(env.url("/api/orders"))
+        .json(&json!({
+            "customer_name": "Robert'); DROP TABLE orders;--",
+            "customer_phone": "600123456",
+            "pickup_time": future_pickup(),
+            "items": [{"product_id": product_id, "quantity": 1}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let payload: Value = response.json().await.unwrap();
+    let order_number = payload["order_number"].as_str().unwrap().to_string();
+
+    // The database still works: menu and orders endpoints remain functional.
+    let response = env.anonymous_client.get(env.url("/api/menu")).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = env.anonymous_client.get(env.url(&format!("/order/{}", order_number))).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+/// Reports reject malformed dates instead of crashing.
+#[tokio::test]
+async fn reports_reject_malformed_dates() {
+    let env = TestEnvironment::start().await;
+    login(&env.admin_client, &env.base_url).await;
+
+    for query in ["from=not-a-date&to=2026-01-02", "from=2026-13-45&to=2026-01-02", "from=&to="] {
+        let response = env
+            .admin_client
+            .get(env.url(&format!("/api/reports/cost?{}", query)))
+            .send()
+            .await
+            .unwrap();
+        assert!(
+            response.status().as_u16() >= 400 && response.status().as_u16() < 500,
+            "query {} must be a client error, got {}",
+            query,
+            response.status()
+        );
+    }
+}
+
+/// Empty body and wrong content type on the order API are client errors.
+#[tokio::test]
+async fn order_api_rejects_empty_and_non_json_bodies() {
+    let env = TestEnvironment::start().await;
+
+    let response = env
+        .anonymous_client
+        .post(env.url("/api/orders"))
+        .body("")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(body_text(response).await.contains("empty"), "empty body is rejected with a clear message");
+
+    // A JSON array is not an order object: still a client error, either 400
+    // (parse failure) or 422 (field validation) — never a 5xx.
+    let response = env
+        .anonymous_client
+        .post(env.url("/api/orders"))
+        .header("Content-Type", "application/json")
+        .body("[]")
+        .send()
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    assert!(
+        status == 400 || status == 422,
+        "array payload must be a client error (400/422), got {}",
+        status
+    );
+}
+
+/// The home page advertises the staff entrance and the shop navigation.
+#[tokio::test]
+async fn home_page_links_staff_and_menu() {
+    let env = TestEnvironment::start().await;
+    let response = env.anonymous_client.get(env.url("/")).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = body_text(response).await;
+    assert!(html.contains("/admin/login"), "home links to the staff login");
+    assert!(html.contains("/menu"), "home links to the menu");
+    assert!(html.contains("<header") || html.contains("site-header"), "home has a header");
+    assert!(html.contains("<footer") || html.contains("site-footer"), "home has a footer");
 }

@@ -107,7 +107,8 @@ user on the first boot.
 Unit tests (no database required):
 
 ```bash
-cargo test --lib
+cargo test --lib          # in-module unit tests (validation, sessions, parsing)
+cargo test --test unit    # pure helper tests: query/form parsing, cookies, escaping, argon2
 ```
 
 Integration tests spin the real server binary against a real PostgreSQL
@@ -131,7 +132,7 @@ src/          Rust backend (router, handlers, repository, services, templates)
 templates/    Server-rendered HTML templates ({{key}} substitution engine)
 static/       CSS and plain JavaScript frontend assets
 migrations/   Numbered SQL migrations, applied in order at startup
-tests/        Integration tests against a real PostgreSQL over HTTP
+tests/        Unit tests (tests/unit.rs) and end-to-end integration tests
 scripts/      Smoke test and dev helpers
 ```
 
