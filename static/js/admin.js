@@ -45,6 +45,15 @@
       }
       Tapeo.toast("Order " + row.querySelector(".data-cell").textContent + " → " + select.value);
       row.dataset.status = select.value;
+      const badge = row.querySelector("[data-status-badge]");
+      if (badge) {
+        badge.className = "badge badge-" + select.value;
+        badge.textContent = select.value;
+      }
+      const tbody = document.querySelector("[data-orders-body]");
+      if (tbody && !tbody.querySelector("[data-order-id]")) {
+        tbody.innerHTML = "<tr class=\"data-empty-row\"><td colspan=\"7\">No orders yet.</td></tr>";
+      }
     } catch (error) {
       Tapeo.toast(error.message, true);
     } finally {

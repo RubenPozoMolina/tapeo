@@ -2,8 +2,8 @@
 
 :root {
   /* Warm food palette */
-  --brand: #e4572e;
-  --brand-dark: #c74219;
+  --brand: #c74219;
+  --brand-dark: #a53512;
   --brand-light: #fbe9e2;
   --secondary: #1a3c34;
   --secondary-light: #e7efec;
@@ -318,6 +318,13 @@ h3 {
   font-size: 3rem;
 }
 
+.empty-state-text {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  margin: 0;
+}
+
 .error-state {
   display: flex;
   flex-direction: column;
@@ -419,6 +426,15 @@ h3 {
   color: var(--error);
 }
 
+.form-level-error {
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--error-bg);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-medium);
+}
+
 /* ------------------------------------------------------------- data table */
 
 .data-table-wrap {
@@ -465,4 +481,45 @@ h3 {
   text-align: center;
   color: var(--text-muted);
   padding: var(--space-6);
+}
+
+/* ------------------------------------------------------ section headings */
+
+/* Per-page body hooks (page-home, page-menu, …): a single place for any
+   page-specific overrides. Currently a no-op extension point. */
+
+.section-text {
+  max-width: 56ch;
+  margin: 0 auto var(--space-5);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ------------------------------------------------------ error page */
+
+.page-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+.error-main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.error-title {
+  font-size: clamp(3rem, 10vw, 5rem);
+  font-weight: var(--font-weight-bold);
+  color: var(--brand);
+  margin-bottom: var(--space-2);
+}
+
+.error-message {
+  color: var(--text-muted);
+  margin-bottom: var(--space-5);
+}
 }
