@@ -37,7 +37,7 @@ if [[ -z "${TAPEO_HTTP_PORT:-}" ]]; then
     TAPEO_HTTP_PORT="$(grep -oE '\$\{TAPEO_HTTP_PORT:-[0-9]+\}' "${ROOT_DIR}/docker-compose.yml" \
         | head -1 | grep -oE '[0-9]+')"
 fi
-BASE_URL="${BASE_URL:-http://localhost:${TAPEO_HTTP_PORT:-3000}}"
+BASE_URL="${BASE_URL:-http://localhost:${TAPEO_HTTP_PORT:-8180}}"
 
 PASS=0
 FAIL=0

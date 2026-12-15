@@ -40,7 +40,7 @@ and cost/revenue reports.
 docker compose up -d --build
 ```
 
-Then open <http://localhost:3000>.
+Then open <http://localhost:8180>.
 
 The first start creates the schema, seeds the menu with sample products and
 creates the initial administrator account:
