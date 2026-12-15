@@ -144,8 +144,7 @@ fn template_engine_reports_missing_templates() {
     let dir = std::env::temp_dir().join(format!("tapeo-template-missing-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let engine = tapeo::template::TemplateEngine::new(dir.to_str().unwrap());
-    let mut context = HashMap::new();
-    assert!(engine.render("does-not-exist", &mut context).is_err()
-        || engine.render("does-not-exist", &context).is_err());
+    let context = HashMap::new();
+    assert!(engine.render("does-not-exist", &context).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -90,6 +90,11 @@ impl OrderService {
         self.repository.menu()
     }
 
+    /// Returns the featured products shown on the home page.
+    pub fn featured_products(&self, limit: i64) -> AppResult<Vec<crate::model::Product>> {
+        self.repository.featured_products(limit)
+    }
+
     /// Returns the confirmed order for the confirmation page.
     pub fn confirmed_order(&self, order_number: &str) -> AppResult<Option<crate::model::ConfirmedOrder>> {
         self.repository.order_by_number(order_number)

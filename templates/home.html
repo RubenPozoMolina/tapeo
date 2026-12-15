@@ -73,10 +73,13 @@
     </div>
   </section>
 
-  <section class="container" aria-labelledby="featured-title">
-    <h2 class="section-title" id="featured-title">From the kitchen</h2>
-    <p class="section-text">Our full menu lives in the menu page — updated daily from the kitchen board.</p>
-    <p><a class="btn btn-primary" href="/menu">See today's menu</a></p>
+  <section class="container featured-section" aria-labelledby="featured-title">
+    <h2 class="section-title" id="featured-title">Popular dishes</h2>
+    <p class="section-text">Fresh from the kitchen board — our most requested plates today.</p>
+    <div class="products-grid featured-grid" data-featured-grid>
+      {{{featured_products}}}
+    </div>
+    <p class="featured-cta"><a class="btn btn-primary" href="/menu">See the full menu</a></p>
   </section>
 </main>
 

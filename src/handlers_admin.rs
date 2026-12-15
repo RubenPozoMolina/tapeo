@@ -328,6 +328,15 @@ fn csv_escape(value: &str) -> String {
 }
 
 fn admin_order_row(order: &AdminOrder, csrf_token: &str) -> String {
+    let csrf = format!("<input type=\"hidden\" name=\"_csrf\" value=\"{}\">", escape_html(csrf_token));
+    let options = ORDER_STATUSES
+        .iter()
+        .map(|status| {
+            let selected = if *status == order.status { " selected" } else { "" };
+            format!("<option value=\"{status}\"{selected}>{status}</option>")
+        })
+        .collect::<Vec<_>>()
+        .join("");
     format!(
         "<tr class=\"data-row\" data-order-id=\"{id}\"><td class=\"data-cell\">{number}</td><td class=\"data-cell\">{customer}</td><td class=\"data-cell\">{phone}</td><td class=\"data-cell\">{pickup}</td><td class=\"data-cell\">{created}</td><td class=\"data-cell\"><span class=\"badge badge-{status_class}\" data-status-badge>{status}</span></td><td class=\"data-cell\"><form class=\"status-form\" data-status-form>{csrf}<label class=\"visually-hidden\" for=\"status-{id}\">Status of order {number}</label><select class=\"status-select\" id=\"status-{id}\" name=\"status\" data-status-select>{options}</select><button class=\"btn btn-sm btn-secondary\" type=\"submit\">Save</button></form></td><td class=\"data-cell\">€{total}</td></tr>",
         id = order.id,
@@ -338,18 +347,8 @@ fn admin_order_row(order: &AdminOrder, csrf_token: &str) -> String {
         created = escape_html(&order.created_at),
         status_class = escape_html(&order.status),
         status = escape_html(&order.status),
-        csrf = format!("<input type=\"hidden\" name=\"_csrf\" value=\"{}\">", escape_html(csrf_token)),
-        options = ORDER_STATUSES
-            .iter()
-            .map(|status| {
-                format!(
-                    "<option value=\"{status}\"{selected}>{status}</option>",
-                    status = status,
-                    selected = if *status == order.status { " selected" } else { "" },
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(""),
+        csrf = csrf,
+        options = options,
         total = order.total,
     )
 }

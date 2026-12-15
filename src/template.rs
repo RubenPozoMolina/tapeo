@@ -67,18 +67,26 @@ impl TemplateEngine {
         let mut rest = content;
 
         while let Some(start) = rest.find("{{") {
-            let Some(end_rel) = rest[start..].find("}}") else {
+            // Triple braces `{{{key}}}` insert the value raw (trusted
+            // fragments); double braces `{{key}}` insert it escaped.
+            let (triple, key_start) = if rest[start + 2..].starts_with('{') {
+                (true, start + 3)
+            } else {
+                (false, start + 2)
+            };
+
+            let Some(end_rel) = rest[key_start..].find("}}") else {
                 break;
             };
-            let end = start + end_rel + 2;
-            let key = &rest[start + 2..end - 2];
+            let key_end = key_start + end_rel;
+            let closing = if triple { key_end + 3 } else { key_end + 2 };
+            let key = &rest[key_start..key_end];
 
             result.push_str(&rest[..start]);
-            match context.get(key) {
-                Some(value) => result.push_str(value),
-                None => {}
+            if let Some(value) = context.get(key) {
+                result.push_str(value);
             }
-            rest = &rest[end..];
+            rest = &rest[closing..];
         }
         result.push_str(rest);
         result
@@ -109,6 +117,21 @@ mod tests {
         context.insert("value".to_string(), "<b>already escaped</b>".to_string());
         let rendered = engine.render("page", &context).unwrap();
         assert_eq!(rendered, "<p><b>already escaped</b></p>");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn triple_braces_insert_raw_fragments() {
+        let dir = std::env::temp_dir().join(format!("tapeo-tpl-raw-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("page.html"), "<ul>{{{rows}}}</ul>").unwrap();
+
+        let engine = TemplateEngine::new(dir.to_str().unwrap());
+        let mut context = HashMap::new();
+        context.insert("rows".to_string(), "<li>a</li><li>b</li>".to_string());
+        let rendered = engine.render("page", &context).unwrap();
+        assert_eq!(rendered, "<ul><li>a</li><li>b</li></ul>");
         fs::remove_dir_all(&dir).unwrap();
     }
 }

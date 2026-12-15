@@ -250,7 +250,7 @@ fn login_form(context: &RouteContext, request: &mut Request, _params: Vec<String
             return Ok(redirect_response("/admin", None));
         }
     }
-    Ok(handlers_admin::login_page(&context.templates, None)?)
+    handlers_admin::login_page(&context.templates, None)
 }
 
 fn login_submit(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {

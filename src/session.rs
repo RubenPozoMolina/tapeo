@@ -81,4 +81,9 @@ impl SessionStore {
     pub fn len(&self) -> usize {
         self.entries.lock().expect("session store poisoned").len()
     }
+
+    /// Whether there are no live sessions.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }

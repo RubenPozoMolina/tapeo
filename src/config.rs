@@ -103,6 +103,7 @@ mod tests {
 
     // Environment mutation is process-global; guard with a mutex-free single test.
     fn unsafe_env_remove(key: &str) {
-        let _ = std::env::remove_var(key);
+        // SAFETY-free: remove_var returns the removed value; discard it.
+        std::env::remove_var(key);
     }
 }

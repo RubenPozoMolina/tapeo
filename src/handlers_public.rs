@@ -18,7 +18,43 @@ pub fn home(context: &RouteContext, _request: &mut Request, _params: Vec<String>
     ctx.insert("page_title".into(), "Tapeo — Take-away food, ready when you are".into());
     ctx.insert("body_class".into(), "page-home".into());
     ctx.insert("active_nav".into(), "home".into());
+    ctx.insert("featured_products".into(), featured_cards(context));
     Ok(web::text_response(200, context.templates.render("home", &ctx)?, "text/html; charset=utf-8"))
+}
+
+/// Builds the "Popular dishes" card row from the database (escaped).
+fn featured_cards(context: &RouteContext) -> String {
+    context
+        .order_service
+        .featured_products(6)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(index, product)| {
+            let media_class = if index % 2 == 1 {
+                "product-media product-media-alt"
+            } else {
+                "product-media"
+            };
+            let initial = product
+                .name
+                .chars()
+                .next()
+                .map(|c| escape_html(&c.to_string()))
+                .unwrap_or_else(|| "?".to_string());
+            let price = format!("&euro;{}", product.sale_price);
+            format!(
+                "<article class=\"product-card\"><div class=\"{media}\" aria-hidden=\"true\">{initial}</div><div class=\"product-body\"><h3 class=\"product-name\">{name}</h3><p class=\"product-description\">{description}</p><div class=\"product-footer\"><span class=\"product-price\">{price}</span><span class=\"badge badge-category\">{category}</span></div></div></article>",
+                media = media_class,
+                initial = initial,
+                name = escape_html(&product.name),
+                description = escape_html(&product.description),
+                price = price,
+                category = escape_html(&product.category_name),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
 }
 
 /// Serves the menu page shell. Product data arrives via `/api/menu`.

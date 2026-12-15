@@ -22,6 +22,7 @@ const ADMIN_PASSWORD: &str = "test-admin-password";
 /// Everything needed by the test suite.
 struct TestEnvironment {
     base_url: String,
+    #[allow(dead_code)]
     database_url: String,
     admin_client: Client,
     anonymous_client: Client,
@@ -423,7 +424,7 @@ async fn status_update_flow(env: &TestEnvironment, order_number: &str, csrf: &st
     // page embeds data-order-id on each row.
     let response = env.admin_client.get(env.url("/admin/orders")).send().await.unwrap();
     let html = body_text(response).await;
-    let row_marker = format!("data-order-id=\"");
+    let row_marker = "data-order-id=\"";
     let order_id = extract_order_id_for_number(&html, order_number).expect("order row present");
 
     // Missing CSRF token is rejected (page paths redirect to login).
@@ -588,7 +589,7 @@ async fn look_and_feel(env: &TestEnvironment) {
 
     // Path traversal on static files is blocked.
     let response = env.anonymous_client.get(env.url("/static/../Cargo.toml")).send().await.unwrap();
-    assert!(response.status().is_success() == false || !body_text(response).await.contains("[package]"));
+    assert!(!response.status().is_success() || !body_text(response).await.contains("[package]"));
 
     // Unknown pages return the styled 404.
     let response = env.anonymous_client.get(env.url("/definitely-not-a-page")).send().await.unwrap();
@@ -760,4 +761,10 @@ async fn home_page_links_staff_and_menu() {
     assert!(html.contains("/menu"), "home links to the menu");
     assert!(html.contains("<header") || html.contains("site-header"), "home has a header");
     assert!(html.contains("<footer") || html.contains("site-footer"), "home has a footer");
+    assert!(html.contains("Popular dishes"), "home has the popular dishes section");
+    assert!(
+        html.contains("product-card"),
+        "home renders product cards from the database"
+    );
+    assert!(html.contains("Croquetas"), "featured cards come from seeded menu data");
 }

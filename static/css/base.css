@@ -175,6 +175,19 @@ h3 {
   padding: 0 var(--space-4);
 }
 
+/* Skip-link target and in-page anchor targets: visible focus outline and
+   scroll offset under the sticky header. */
+main:focus,
+section:focus,
+[tabindex="-1"]:focus {
+  outline: 3px solid var(--brand);
+  outline-offset: 4px;
+}
+
+[id]:target {
+  scroll-margin-top: calc(var(--header-height) + var(--space-2));
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -300,6 +313,11 @@ h3 {
 .badge-unavailable {
   background: var(--error-bg);
   color: var(--error);
+}
+
+.badge-category {
+  background: var(--brand-light);
+  color: var(--brand-dark);
 }
 
 /* ------------------------------------------------------ states & feedback */
@@ -486,7 +504,21 @@ h3 {
 /* ------------------------------------------------------ section headings */
 
 /* Per-page body hooks (page-home, page-menu, …): a single place for any
-   page-specific overrides. Currently a no-op extension point. */
+   page-specific overrides. */
+
+.page-home {
+  /* Landing page uses the full-bleed hero; nothing extra needed. */
+}
+
+.page-menu {
+  /* Menu page: comfortable scroll offset under the sticky header. */
+  scroll-padding-top: var(--header-height);
+}
+
+.page-login {
+  /* Login renders its own centred card; keep the background calm. */
+  background: var(--surface-alt);
+}
 
 .section-text {
   max-width: 56ch;

@@ -295,6 +295,23 @@
   padding-bottom: var(--space-7);
 }
 
+.featured-section {
+  padding-top: var(--space-6);
+}
+
+.featured-section > .section-title {
+  margin-bottom: var(--space-2);
+}
+
+.featured-grid {
+  margin-top: var(--space-4);
+}
+
+.featured-cta {
+  text-align: center;
+  padding-bottom: var(--space-8);
+}
+
 .menu-category {
   margin-bottom: var(--space-7);
 }

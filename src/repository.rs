@@ -111,6 +111,40 @@ impl PostgresRepository {
         })
     }
 
+    /// Returns the featured (popular) products for the home page: the first
+    /// `limit` available products by display order, each tagged with its
+    /// category name.
+    pub fn featured_products(&self, limit: i64) -> AppResult<Vec<Product>> {
+        runtime::block_on(async {
+            let client = self.client().await?;
+            let rows = client
+                .query(
+                    "SELECT p.id, p.category_id, c.name AS category_name, p.name, p.description,
+                            p.unit_cost, p.sale_price, p.available, p.display_order
+                     FROM products p JOIN categories c ON c.id = p.category_id
+                     WHERE p.available
+                     ORDER BY p.display_order, p.name
+                     LIMIT $1",
+                    &[&limit],
+                )
+                .await?;
+            Ok(rows
+                .iter()
+                .map(|row| Product {
+                    id: row.get("id"),
+                    category_id: row.get("category_id"),
+                    category_name: row.get("category_name"),
+                    name: row.get("name"),
+                    description: row.get("description"),
+                    unit_cost: decimal_from_row(row, "unit_cost"),
+                    sale_price: decimal_from_row(row, "sale_price"),
+                    available: row.get("available"),
+                    display_order: row.get("display_order"),
+                })
+                .collect())
+        })
+    }
+
     // ---------------------------------------------------------------- orders
 
     /// Inserts a new order and its items inside one transaction.
