@@ -84,6 +84,9 @@ impl Router {
     pub fn dispatch(&self, request: &mut Request) -> Response<std::io::Cursor<Vec<u8>>> {
         let method = request.method().as_str().to_string();
         let url = request.url().to_string();
+        // HEAD is an idempotent read: treat it as GET for routing. tiny_http
+        // then discards the body, leaving correct headers (and status).
+        let method = if method == "HEAD" { "GET".to_string() } else { method };
         let (path_only, query) = match url.split_once('?') {
             Some((path, query)) => (path.to_string(), query.to_string()),
             None => (url.clone(), String::new()),

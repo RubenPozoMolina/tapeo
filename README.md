@@ -58,6 +58,15 @@ Run the end-to-end smoke test against the running deployment:
 ./scripts/smoke-test.sh
 ```
 
+The script reads the published port and admin credentials from
+`.env.example`/`docker-compose.yml` (override with `BASE_URL`,
+`ADMIN_USERNAME` or `ADMIN_PASSWORD`), waits for `/health` with a bounded
+retry loop, then exercises every user-facing flow: public pages, the seeded
+menu, order creation, the confirmation page, admin login (including a wrong
+password), every private page, cost reports (JSON and CSV), logout, and that
+every referenced stylesheet/script is served with the correct Content-Type.
+It prints one line per check and exits non-zero on the first failure set.
+
 Stop and remove everything (including the database volume):
 
 ```bash
