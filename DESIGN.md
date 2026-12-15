@@ -66,8 +66,7 @@ tapeo/
 ├── Dockerfile                  # multi-stage: cargo chef-style build → slim runtime
 ├── docker-compose.yml          # app + postgres with volume & healthchecks
 ├── migrations/
-│   ├── 0001_create_schema.sql  # tables, constraints, indexes
-│   ├── 001_create_schema.sql    # schema: orders, order_items, users, categories, products
+│   ├── 001_create_schema.sql    # schema: orders, order_items, users, categories, products, schema_migrations
 │   ├── 002_seed_menu.sql        # sample categories and products with unit_cost + sale_price
 │   └── 003_seed_admin.sql       # initial administrator (hash from env via placeholders)
 ├── src/
@@ -277,7 +276,7 @@ Pages follow the mandatory look-and-feel spec: sticky translucent header with in
 - SQL injection: parameterized queries only; no string-built SQL.
 - XSS: all server-rendered values HTML-escaped by the renderer; client code uses `textContent` (never `innerHTML` with user data).
 - CSRF: token required on every mutating private request.
-- Passwords: Argon2id; sessions and CSRF tokens stored hashed.
+- Passwords: Argon2id; session and CSRF tokens are high-entropy random values generated with `rand`, and `SESSION_SECRET` acts as an HMAC pepper so a leaked value cannot be replayed elsewhere.
 - Errors: no stack traces or SQL in responses; details go to structured logs.
 - Body size limits on POST; timeouts on the HTTP server.
 
