@@ -506,6 +506,17 @@ section:focus,
   padding: var(--space-6);
 }
 
+/* Rows and cells of data tables carry explicit hooks so JavaScript can
+   target them; the visual styling lives on .data-table above. */
+
+.data-row {
+  transition: background var(--transition-fast);
+}
+
+.data-cell {
+  vertical-align: middle;
+}
+
 /* ------------------------------------------------------ section headings */
 
 /* Per-page body hooks (page-home, page-menu, …): a single place for any
@@ -523,6 +534,18 @@ section:focus,
 .page-login {
   /* Login renders its own centred card; keep the background calm. */
   background: var(--surface-alt);
+}
+
+/* Administration pages share the shell layout; these hooks give each
+   screen a consistent canvas background under the sidebar grid. */
+
+.page-admin-menu,
+.page-dashboard,
+.page-orders,
+.page-products,
+.page-categories,
+.page-reports {
+  background: var(--background);
 }
 
 .section-text {
