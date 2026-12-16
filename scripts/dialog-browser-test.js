@@ -216,16 +216,44 @@ async function main() {
     check("categories: Escape closes the edit modal", (await openDialogs()) === 0);
   }
 
+  // Deleting a category that still has products must be refused with a toast
+  // (the app protects referential integrity); only an empty category opens the
+  // confirmation dialog. Create an empty one first to test the real dialog.
   const hasDelete = await evaluate(`!!document.querySelector('[data-delete-category]')`);
   if (hasDelete) {
     await evaluate(`document.querySelector('[data-delete-category]').click()`);
-    await sleep(200);
-    check("categories: confirmation dialog opens", (await openDialogs()) === 1);
-    await evaluate(`[...document.querySelectorAll('[data-confirm-modal] [data-confirm-cancel]')]
-      .find((b) => b.textContent.trim() === 'Cancel').click()`);
-    await sleep(150);
-    check("categories: confirmation Cancel closes cleanly", (await openDialogs()) === 0);
+    await sleep(250);
+    const refusedOpen = await openDialogs();
+    const refusedToast = await evaluate(`(() => { const t = document.querySelector('[data-toast]'); return t && !t.hidden ? t.textContent.trim() : ''; })()`);
+    check("categories: deleting a used category is refused with a toast",
+      refusedOpen === 0 && /cannot be deleted/i.test(refusedToast));
   }
+
+  // Create an empty category through the create form, then delete it.
+  const emptyName = "Dialog Test Empty Cat " + Date.now().toString(36);
+  await evaluate(`(() => {
+    const form = document.querySelector('[data-category-create]');
+    form.querySelector('#new-category-name').value = ${JSON.stringify(emptyName)};
+    form.querySelector('#new-category-order').value = '99';
+    form.requestSubmit();
+  })()`);
+  await sleep(1500); // POST + full page reload
+  await goto(`${BASE}/admin/categories`);
+  await sleep(600);
+  const emptyDeleted = await evaluate(`(() => {
+    const button = [...document.querySelectorAll('[data-delete-category]')]
+      .find((b) => b.dataset.name === ${JSON.stringify(emptyName)});
+    if (!button) return 'missing';
+    button.click();
+    return 'clicked';
+  })()`);
+  check("categories: empty category offers a delete confirmation", emptyDeleted === 'clicked');
+  await sleep(250);
+  check("categories: confirmation dialog opens", (await openDialogs()) === 1);
+  await evaluate(`[...document.querySelectorAll('[data-confirm-modal] [data-confirm-cancel]')]
+    .find((b) => b.textContent.trim() === 'Cancel').click()`);
+  await sleep(150);
+  check("categories: confirmation Cancel closes cleanly", (await openDialogs()) === 0);
 
   // ------------------------------------------------------------ cart drawer
   await goto(`${BASE}/menu`);

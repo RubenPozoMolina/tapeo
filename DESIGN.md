@@ -131,6 +131,10 @@ tapeo/
     ├── smoke-test.sh           # end-to-end check against a running deployment
     ├── audit-ui.sh             # checks every class used in markup exists in the CSS
     ├── verify-ui.js            # optional headless-Chromium screenshot check
+    ├── browser-flow-test.js    # headless-Chromium cart flow (menu → order confirmation),
+    │                           #   used by tests/dialogs.rs and the suite when a browser exists
+    ├── dialog-browser-test.js  # headless-Chromium dialog behaviour (close on load, Escape,
+    │                           #   backdrop, one-at-a-time), used by tests/dialogs.rs
     └── dev-server.sh           # local development helper
 ```
 
@@ -178,7 +182,7 @@ A static route table: `(method, path-pattern) → handler`. Path patterns suppor
 | POST | `/admin/orders/{id}/status` | Change status (received/preparing/ready/delivered/cancelled) |
 | GET | `/admin/reports` | Cost report page (date range) |
 | GET | `/api/reports/cost?from=&to=` | Cost report JSON (totals, by day, by product, by category) |
-| GET | `/api/reports/cost/csv?from=&to=` | CSV export (dot-separated alias `cost.csv` is not routed) |
+| GET | `/api/reports/cost/csv?from=&to=` | CSV export of the cost report (RFC 4180, attachment) |
 
 **Private — product & category management** (session required; CSRF on every change; audited)
 
@@ -284,7 +288,7 @@ Prices/costs are never taken from the client for order totals — they are compu
 - **Delete semantics**: confirmation dialog first; server hard-deletes only when the product appears in no order, otherwise archives it (`archived_at = now()`), and the UI toasts which happened. Archived products are excluded from the public menu and from the default list; **Restore** reactivates them.
 - **Modal form** for create/edit with inline per-field errors, availability toggle and display order.
 - **Categories page** (`/admin/categories`): create, rename, reorder (drag or up/down), hide/show, delete only when empty (409 surfaced as an error toast).
-- **Audit**: every product/category mutation appends to `audit_log` (username, action, entity, entity_id, JSON detail) via `audit.rs` — the "logged with the user who made it" requirement.
+- **Audit**: every product/category mutation appends to `audit_log` (username, action, entity, entity_id, JSON detail) — written by `repository.rs` on the same transaction as the change — the "logged with the user who made it" requirement.
 - All changes validated server-side, CSRF-protected, restricted to authenticated users.
 
 ---

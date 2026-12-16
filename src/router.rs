@@ -265,7 +265,7 @@ fn login_form(context: &RouteContext, request: &mut Request, _params: Vec<String
             return Ok(redirect_response("/admin", None));
         }
     }
-    handlers_admin::login_page(&context.templates, None)
+    handlers_admin::login_page(&context.templates, None, None)
 }
 
 fn login_submit(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
@@ -281,7 +281,8 @@ fn login_submit(context: &RouteContext, request: &mut Request, _params: Vec<Stri
             Some(web::session_cookie_value(&session_token, context.cookie_secure)),
         )),
         handlers_admin::LoginOutcome::Failure(message) => {
-            Ok(handlers_admin::login_page(&context.templates, Some(&message))?)
+            let previous = (!username.is_empty()).then_some(username.as_str());
+            Ok(handlers_admin::login_page(&context.templates, Some(&message), previous)?)
         }
     }
 }

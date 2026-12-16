@@ -56,9 +56,13 @@ pub fn authenticate(
 }
 
 /// Renders the login page, optionally with an error message.
+///
+/// When a login attempt failed, the submitted username is echoed back into
+/// the form so the visitor does not have to retype it (the password never is).
 pub fn login_page(
     templates: &TemplateEngine,
     error: Option<&str>,
+    previous_username: Option<&str>,
 ) -> AppResult<Response<std::io::Cursor<Vec<u8>>>> {
     let mut context = base_admin_context();
     context.insert("page_title".into(), "Staff login — Tapeo".into());
@@ -68,6 +72,13 @@ pub fn login_page(
         "login_error_block".into(),
         match error {
             Some(message) => format!("<p class=\"login-error\" role=\"alert\">{}</p>", escape_html(message)),
+            None => String::new(),
+        },
+    );
+    context.insert(
+        "previous_username".into(),
+        match previous_username {
+            Some(username) => escape_html(username),
             None => String::new(),
         },
     );
@@ -240,10 +251,14 @@ pub fn reports_page(
             format!("<p class=\"login-error\" role=\"alert\">{}</p>", escape_html(&error_message))
         },
     );
-    let report_json = report
-        .as_ref()
-        .map(|r| serde_json::to_string(r).unwrap_or_else(|_| "{}".to_string()))
-        .unwrap_or_else(|| "{}".to_string());
+    // Escape the serialised report so it survives embedding in a quoted
+    // HTML attribute; the browser un-escapes it when reading the dataset.
+    let report_json = escape_html(
+        &report
+            .as_ref()
+            .map(|r| serde_json::to_string(r).unwrap_or_else(|_| "{}".to_string()))
+            .unwrap_or_else(|| "{}".to_string()),
+    );
     let has_report = report.is_some();
     context.insert("report_json".into(), report_json);
     context.insert("has_report".into(), if has_report { "true".to_string() } else { String::new() });

@@ -48,6 +48,18 @@ fn parse_form_reads_url_encoded_bodies() {
     assert_eq!(fields.get("_csrf").map(String::as_str), Some("abc123"));
 }
 
+#[test]
+fn parse_form_and_query_decode_plus_as_space() {
+    // Browsers encode spaces as "+" in url-encoded bodies and queries.
+    let fields = web::parse_form(b"name=Patatas+Bravas&note=a%2Bb");
+    assert_eq!(fields.get("name").map(String::as_str), Some("Patatas Bravas"));
+    assert_eq!(fields.get("note").map(String::as_str), Some("a+b"));
+
+    let params = web::parse_query("q=paella+valenciana&exact=a+b+c");
+    assert_eq!(params.get("q").map(String::as_str), Some("paella valenciana"));
+    assert_eq!(params.get("exact").map(String::as_str), Some("a b c"));
+}
+
 // ---------------------------------------------------------------- session cookies
 
 #[test]

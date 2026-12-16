@@ -203,6 +203,27 @@ Optional UI audits against a running stack:
 node scripts/verify-ui.js  # headless Chrome checks of rendered pages
 ```
 
+Full end-to-end browser flow test (headless Chrome + `ws` module required):
+
+```bash
+npm install ws            # or: npm install -g ws
+docker compose up -d      # the stack must be running on http://127.0.0.1:8180
+node scripts/browser-flow-test.js
+```
+
+This drives a real headless Chrome through the DevTools protocol against a
+running stack and clicks every interactive control, checking the visible
+result: on the public side the cart drawer (open/close via icon, Escape and
+backdrop), quantity steppers, remove, category chips, search, checkout inline
+validation, a real order submission landing on the confirmation page, and the
+mobile hamburger toggle; on the administration side login (wrong and correct),
+product search/filter/sort, the product dialog (inline validation, save,
+toast), availability toggle reflected in the public menu, delete confirm
+(cancel keeps, confirm deletes), order status changes, the reports page with
+its quick-range buttons, logout, and that private pages reject anonymous
+access again. It also fails on any JavaScript console error. Exits non-zero
+if any check fails.
+
 ## Project layout
 
 ```

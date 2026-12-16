@@ -40,8 +40,8 @@ pub fn products_page(
     context.insert("page_title".into(), "Products — Tapeo administration".into());
     context.insert("body_class".into(), "page-products".into());
     context.insert("csrf_token".into(), csrf_token);
-    context.insert("categories_json".into(), json_to_string(&categories));
-    context.insert("products_json".into(), json_to_string(&products));
+    context.insert("categories_json".into(), json_to_attribute(&categories));
+    context.insert("products_json".into(), json_to_attribute(&products));
     context.insert("products_empty".into(), if products.is_empty() { "true" } else { "" }.to_string());
     Ok(web::text_response(200, templates.render("products", &context)?, "text/html; charset=utf-8"))
 }
@@ -61,7 +61,7 @@ pub fn categories_page(
     context.insert("page_title".into(), "Categories — Tapeo administration".into());
     context.insert("body_class".into(), "page-categories".into());
     context.insert("csrf_token".into(), csrf_token);
-    context.insert("categories_json".into(), json_to_string(&categories));
+    context.insert("categories_json".into(), json_to_attribute(&categories));
     context.insert("categories_empty".into(), if categories.is_empty() { "true" } else { "" }.to_string());
     Ok(web::text_response(200, templates.render("categories", &context)?, "text/html; charset=utf-8"))
 }
@@ -301,6 +301,13 @@ fn admin_context(user: &StaffUser) -> HashMap<String, String> {
 
 fn json_to_string<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// JSON serialised and HTML-escaped so it can be embedded inside a quoted
+/// HTML attribute: the browser un-escapes entity references when reading a
+/// dataset property, so `JSON.parse(el.dataset.x)` receives valid JSON again.
+fn json_to_attribute<T: serde::Serialize>(value: &T) -> String {
+    escape_html(&json_to_string(value))
 }
 
 impl MutationReply {

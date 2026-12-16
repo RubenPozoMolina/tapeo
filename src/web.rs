@@ -83,6 +83,13 @@ pub fn parse_cookies(request: &Request) -> HashMap<String, String> {
     cookies
 }
 
+/// Decodes one `application/x-www-form-urlencoded` component: `+` means a
+/// space and `%XX` sequences become their bytes. A literal plus sign arrives
+/// percent-encoded (`%2B`), so replacing before decoding is safe.
+fn decode_form_component(component: &str) -> String {
+    urlencoding::decode(&component.replace('+', " ")).unwrap_or_default().into_owned()
+}
+
 /// Parses an `application/x-www-form-urlencoded` body.
 pub fn parse_form(body: &[u8]) -> HashMap<String, String> {
     let mut fields = HashMap::new();
@@ -92,9 +99,7 @@ pub fn parse_form(body: &[u8]) -> HashMap<String, String> {
             continue;
         }
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let name = urlencoding::decode(name).unwrap_or_default().into_owned();
-        let value = urlencoding::decode(value).unwrap_or_default().into_owned();
-        fields.insert(name, value);
+        fields.insert(decode_form_component(name), decode_form_component(value));
     }
     fields
 }
@@ -107,9 +112,7 @@ pub fn parse_query(query: &str) -> HashMap<String, String> {
             continue;
         }
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let name = urlencoding::decode(name).unwrap_or_default().into_owned();
-        let value = urlencoding::decode(value).unwrap_or_default().into_owned();
-        params.insert(name, value);
+        params.insert(decode_form_component(name), decode_form_component(value));
     }
     params
 }

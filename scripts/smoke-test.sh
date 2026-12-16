@@ -387,10 +387,10 @@ else
     fail "no CSRF token on the product management page"
 fi
 if [[ -n "${CSRF_PRODUCT:-}" ]]; then
-    # The embedded category JSON is raw (unescaped quotes), so extract ids
-    # without relying on quote matching.
+    # The embedded category JSON lives in an HTML attribute with escaped
+    # quotes (&quot;), so match the id pattern leniently.
     SMOKE_CATEGORY_ID="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/categories" \
-        | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')"
+        | grep -oE '&quot;id&quot; *: *[0-9]+|"id" *: *[0-9]+' | head -1 | grep -oE '[0-9]+')"
     SMOKE_NAME="Smoke Dish $(date +%s)"
 
     # Create.
