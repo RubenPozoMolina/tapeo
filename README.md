@@ -122,7 +122,7 @@ Unit tests (no database required):
 
 ```bash
 cargo test --lib          # in-module unit tests (validation, sessions, parsing)
-cargo test --test unit    # pure helper tests: query/form parsing, cookies, escaping, argon2
+cargo test --test unit    # pure helper tests: query/form parsing, cookies, escaping, argon2, sessions, date parsing
 ```
 
 Integration tests spin the real server binary against a real PostgreSQL

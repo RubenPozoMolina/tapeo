@@ -1,10 +1,14 @@
 //! Unit tests for the pure request/response helper layer (`tapeo::web`),
-//! the template engine and the security primitives. These tests do not need
-//! a database or a network: they exercise deterministic logic only.
+//! the template engine, the security primitives, the in-memory session store
+//! and the date/time parsing helpers. These tests do not need a database or
+//! a network: they exercise deterministic logic only.
 
 use std::collections::HashMap;
 
+use tapeo::model::StaffUser;
+use tapeo::repository;
 use tapeo::security;
+use tapeo::session::SessionStore;
 use tapeo::template::escape_html;
 use tapeo::web;
 
@@ -29,7 +33,10 @@ fn parse_query_handles_empty_and_malformed_input() {
 #[test]
 fn parse_query_decodes_percent_encoding() {
     let params = web::parse_query("q=paella%20valenciana");
-    assert_eq!(params.get("q").map(String::as_str), Some("paella valenciana"));
+    assert_eq!(
+        params.get("q").map(String::as_str),
+        Some("paella valenciana")
+    );
 }
 
 #[test]
@@ -69,13 +76,18 @@ fn clear_session_cookie_expires_immediately() {
 
 #[test]
 fn escape_html_covers_every_dangerous_character() {
-    assert_eq!(escape_html("<script>alert('x&y')</script>"),
-        "&lt;script&gt;alert(&#x27;x&amp;y&#x27;)&lt;/script&gt;");
+    assert_eq!(
+        escape_html("<script>alert('x&y')</script>"),
+        "&lt;script&gt;alert(&#x27;x&amp;y&#x27;)&lt;/script&gt;"
+    );
 }
 
 #[test]
 fn escape_html_passes_plain_text_through() {
-    assert_eq!(escape_html("Croquetas de jamón 100%"), "Croquetas de jamón 100%");
+    assert_eq!(
+        escape_html("Croquetas de jamón 100%"),
+        "Croquetas de jamón 100%"
+    );
 }
 
 // ---------------------------------------------------------------- passwords
@@ -83,10 +95,16 @@ fn escape_html_passes_plain_text_through() {
 #[test]
 fn argon2_hash_is_salted_and_verifiable() {
     let hash = security::hash_password("correct horse battery staple");
-    assert!(security::verify_password("correct horse battery staple", &hash));
+    assert!(security::verify_password(
+        "correct horse battery staple",
+        &hash
+    ));
     assert!(!security::verify_password("wrong password", &hash));
     // Two hashes of the same password differ (unique salt).
-    assert_ne!(security::hash_password("same"), security::hash_password("same"));
+    assert_ne!(
+        security::hash_password("same"),
+        security::hash_password("same")
+    );
 }
 
 #[test]
@@ -113,8 +131,99 @@ fn derived_tokens_bind_token_to_secret() {
     let derived = security::derive_token("secret-a", "token");
     assert_eq!(derived, security::derive_token("secret-a", "token"));
     assert_ne!(derived, security::derive_token("secret-b", "token"));
-    assert!(security::tokens_equal(&derived, &security::derive_token("secret-a", "token")));
-    assert!(!security::tokens_equal(&derived, &security::derive_token("secret-a", "other")));
+    assert!(security::tokens_equal(
+        &derived,
+        &security::derive_token("secret-a", "token")
+    ));
+    assert!(!security::tokens_equal(
+        &derived,
+        &security::derive_token("secret-a", "other")
+    ));
+}
+
+// ---------------------------------------------------------------- session store
+
+fn staff_user() -> StaffUser {
+    StaffUser {
+        id: 1,
+        username: "admin".to_string(),
+    }
+}
+
+#[test]
+fn session_store_round_trips_created_sessions() {
+    let store = SessionStore::new();
+    assert!(store.is_empty());
+
+    let (token, csrf) = store.create(staff_user());
+    assert_ne!(token, csrf, "session and CSRF tokens must differ");
+
+    let entry = store.get(&token).expect("live session must resolve");
+    assert_eq!(entry.user.username, "admin");
+    assert_eq!(entry.csrf_token, csrf);
+    assert_eq!(store.len(), 1);
+}
+
+#[test]
+fn session_store_rejects_unknown_tokens() {
+    let store = SessionStore::new();
+    store.create(staff_user());
+    assert!(store.get("not-a-known-token").is_none());
+}
+
+#[test]
+fn session_store_remove_logs_out_a_session() {
+    let store = SessionStore::new();
+    let (token, _csrf) = store.create(staff_user());
+    assert!(store.get(&token).is_some());
+
+    store.remove(&token);
+    assert!(store.get(&token).is_none());
+    assert!(store.is_empty());
+    // Removing an unknown token is harmless.
+    store.remove("never-existed");
+}
+
+#[test]
+fn session_store_sessions_survive_repeated_lookups() {
+    let store = SessionStore::new();
+    let (token, _) = store.create(staff_user());
+    for _ in 0..100 {
+        assert!(store.get(&token).is_some());
+    }
+    assert_eq!(store.len(), 1);
+}
+
+// ---------------------------------------------------------------- date/time parsing
+
+#[test]
+fn parse_timestamp_accepts_naive_and_rfc3339_input() {
+    let naive = repository::parse_timestamp("2026-12-15T13:30").expect("naive parses");
+    assert_eq!(
+        naive.format("%Y-%m-%d %H:%M").to_string(),
+        "2026-12-15 13:30"
+    );
+
+    let utc = repository::parse_timestamp("2026-12-15T13:30:00Z").expect("UTC parses");
+    assert_eq!(utc.format("%Y-%m-%d %H:%M").to_string(), "2026-12-15 13:30");
+}
+
+#[test]
+fn parse_timestamp_rejects_garbage() {
+    assert!(repository::parse_timestamp("").is_none());
+    assert!(repository::parse_timestamp("tomorrow").is_none());
+    assert!(repository::parse_timestamp("2026-13-45T99:99").is_none());
+}
+
+#[test]
+fn parse_date_requires_exact_calendar_format() {
+    let date = repository::parse_date("2026-12-15").expect("valid date parses");
+    assert_eq!(date.format("%Y-%m-%d").to_string(), "2026-12-15");
+
+    assert!(repository::parse_date("").is_none());
+    assert!(repository::parse_date("not-a-date").is_none());
+    assert!(repository::parse_date("2026-02-30").is_none());
+    assert!(repository::parse_date("2026-12-15T10:00").is_none());
 }
 
 // ---------------------------------------------------------------- template engine
