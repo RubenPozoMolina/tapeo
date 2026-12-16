@@ -46,6 +46,11 @@
         <label class="field-label" for="to">To</label>
         <input class="field-input" id="to" name="to" type="date" value="{{to}}">
       </div>
+      <div class="quick-ranges" role="group" aria-label="Quick date ranges">
+        <button class="btn btn-sm btn-secondary" type="button" data-range-days="0">Today</button>
+        <button class="btn btn-sm btn-secondary" type="button" data-range-days="7">Last 7 days</button>
+        <button class="btn btn-sm btn-secondary" type="button" data-range-days="30">Last 30 days</button>
+      </div>
       <button class="btn btn-primary" type="submit">Apply</button>
       <a class="btn btn-secondary" href="/api/reports/cost/csv" data-csv-link>Export CSV</a>
     </form>

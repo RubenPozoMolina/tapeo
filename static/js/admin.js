@@ -84,18 +84,38 @@
     const csvLink = document.querySelector("[data-csv-link]");
     const form = document.querySelector("[data-report-form]");
     if (csvLink && form) {
-      form.addEventListener("submit", () => {
-        setTimeout(() => {
+      const syncCsvLink = () => {
+        const from = form.querySelector("#from");
+        const to = form.querySelector("#to");
+        const params = new URLSearchParams();
+        if (from && from.value) params.set("from", from.value);
+        if (to && to.value) params.set("to", to.value);
+        const query = params.toString();
+        csvLink.href = "/api/reports/cost/csv" + (query ? "?" + query : "");
+      };
+      form.addEventListener("submit", () => setTimeout(syncCsvLink, 0));
+
+      // Quick ranges: today / last 7 days / last 30 days fill the date inputs.
+      form.querySelectorAll("[data-range-days]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const days = Number(button.dataset.rangeDays);
           const from = form.querySelector("#from");
           const to = form.querySelector("#to");
-          const params = new URLSearchParams();
-          if (from && from.value) params.set("from", from.value);
-          if (to && to.value) params.set("to", to.value);
-          const query = params.toString();
-          csvLink.href = "/api/reports/cost/csv" + (query ? "?" + query : "");
-        }, 0);
+          const now = new Date();
+          const today = now.toISOString().slice(0, 10);
+          if (from) from.value = days === 0 ? today : isoDaysAgo(days);
+          if (to) to.value = today;
+          form.submit();
+        });
       });
     }
+  }
+
+  /** Returns the date string `days` days before today (YYYY-MM-DD). */
+  function isoDaysAgo(days) {
+    const date = new Date();
+    date.setDate(date.getDate() - days);
+    return date.toISOString().slice(0, 10);
   }
 
   function renderTotals(totals) {

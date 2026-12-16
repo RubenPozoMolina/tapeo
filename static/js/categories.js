@@ -245,13 +245,12 @@
     if (title) title.textContent = "Edit category: " + category.name;
 
     const modal = document.querySelector("[data-category-modal]");
-    if (modal) modal.hidden = false;
-    form.querySelector("#category-name").focus();
+    if (modal) Tapeo.openDialog(modal, "#category-name");
   }
 
   function closeModal() {
     const modal = document.querySelector("[data-category-modal]");
-    if (modal) modal.hidden = true;
+    if (modal && !modal.hidden) Tapeo.closeTopDialog();
     state.editingId = null;
   }
 
@@ -331,13 +330,6 @@
         if (action) action();
       });
     }
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      const modal = document.querySelector("[data-confirm-modal]");
-      if (modal && !modal.hidden) closeConfirm();
-      const categoryModal = document.querySelector("[data-category-modal]");
-      if (categoryModal && !categoryModal.hidden) closeModal();
-    });
   }
 
   function openConfirm(title, text, acceptLabel, onAccept) {
@@ -349,13 +341,12 @@
     if (acceptButton) acceptButton.textContent = acceptLabel;
     state.pendingAction = onAccept;
     const modal = document.querySelector("[data-confirm-modal]");
-    if (modal) modal.hidden = false;
-    if (acceptButton) acceptButton.focus();
+    if (modal) Tapeo.openDialog(modal, "[data-confirm-accept]");
   }
 
   function closeConfirm() {
     state.pendingAction = null;
     const modal = document.querySelector("[data-confirm-modal]");
-    if (modal) modal.hidden = true;
+    if (modal && !modal.hidden) Tapeo.closeTopDialog();
   }
 })();

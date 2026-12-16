@@ -62,7 +62,7 @@ login() {
 
 login "${ADMIN_USERNAME:-admin}" "${ADMIN_PASSWORD:-tapeo-admin-2024}"
 
-for path in /admin /admin/orders /admin/reports /admin/dashboard; do
+for path in /admin /admin/orders /admin/reports /admin/dashboard /admin/products /admin/categories; do
   check_page "$BASE$path"
 done
 

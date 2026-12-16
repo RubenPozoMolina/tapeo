@@ -1,5 +1,12 @@
 /* Tapeo design system — tokens defined once, consumed everywhere. */
 
+/* The hidden attribute always wins over any display rule (modals, drawers,
+   toasts, empty states). Without this, `.modal-overlay { display: flex }`
+   would override the attribute and dialogs would be open all the time. */
+[hidden] {
+  display: none !important;
+}
+
 :root {
   /* Warm food palette */
   --brand: #c74219;

@@ -306,6 +306,12 @@
   margin-bottom: var(--space-5);
 }
 
+.quick-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .report-section {
   background: var(--surface);
   border: 1px solid var(--border);

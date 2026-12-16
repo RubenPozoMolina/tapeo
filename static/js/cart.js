@@ -125,11 +125,15 @@ const TapeoCart = (() => {
 
   // ------------------------------------------------------------ drawer UI
 
+  /** The element that opened the drawer, so focus can be returned to it. */
+  let drawerTrigger = null;
+
   function openDrawer() {
     const drawer = document.querySelector("[data-cart-drawer]");
     const overlay = document.querySelector("[data-cart-overlay]");
-    if (!drawer) return;
+    if (!drawer || !drawer.hidden) return;
     renderDrawer();
+    drawerTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     drawer.hidden = false;
     drawer.classList.add("cart-drawer-open");
     if (overlay) { overlay.hidden = false; overlay.classList.add("cart-overlay-visible"); }
@@ -140,14 +144,15 @@ const TapeoCart = (() => {
   function closeDrawer() {
     const drawer = document.querySelector("[data-cart-drawer]");
     const overlay = document.querySelector("[data-cart-overlay]");
-    if (drawer) {
-      drawer.classList.remove("cart-drawer-open");
-      drawer.hidden = true;
-    }
+    if (!drawer || drawer.hidden) return;
+    drawer.classList.remove("cart-drawer-open");
+    drawer.hidden = true;
     if (overlay) {
       overlay.classList.remove("cart-overlay-visible");
       overlay.hidden = true;
     }
+    if (drawerTrigger && document.contains(drawerTrigger)) drawerTrigger.focus();
+    drawerTrigger = null;
   }
 
   function initUi() {
@@ -160,7 +165,9 @@ const TapeoCart = (() => {
     const overlay = document.querySelector("[data-cart-overlay]");
     if (overlay) overlay.addEventListener("click", closeDrawer);
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") closeDrawer();
+      if (event.key !== "Escape") return;
+      const drawer = document.querySelector("[data-cart-drawer]");
+      if (drawer && !drawer.hidden) closeDrawer();
     });
 
     // Delegated quantity controls in the drawer.

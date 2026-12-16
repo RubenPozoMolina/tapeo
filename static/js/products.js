@@ -348,13 +348,6 @@
         if (event.target === overlay) closeProductModal();
       });
     }
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      const productModal = document.querySelector("[data-product-modal]");
-      if (productModal && !productModal.hidden) closeProductModal();
-      const confirmModal = document.querySelector("[data-confirm-modal]");
-      if (confirmModal && !confirmModal.hidden) closeConfirm();
-    });
   }
 
   function openProductModal(productId) {
@@ -376,9 +369,7 @@
       fillProductForm(productId);
     }
     const modal = document.querySelector("[data-product-modal]");
-    if (modal) modal.hidden = false;
-    const nameInput = form.querySelector("#product-name");
-    if (nameInput) nameInput.focus();
+    if (modal) Tapeo.openDialog(modal, "#product-name");
   }
 
   function fillProductForm(productId) {
@@ -405,7 +396,7 @@
 
   function closeProductModal() {
     const modal = document.querySelector("[data-product-modal]");
-    if (modal) modal.hidden = true;
+    if (modal && !modal.hidden) Tapeo.closeTopDialog();
     state.editingId = null;
   }
 
@@ -509,13 +500,12 @@
     if (acceptButton) acceptButton.textContent = acceptLabel;
     state.pendingAction = onAccept;
     const modal = document.querySelector("[data-confirm-modal]");
-    if (modal) modal.hidden = false;
-    if (acceptButton) acceptButton.focus();
+    if (modal) Tapeo.openDialog(modal, "[data-confirm-accept]");
   }
 
   function closeConfirm() {
     state.pendingAction = null;
     const modal = document.querySelector("[data-confirm-modal]");
-    if (modal) modal.hidden = true;
+    if (modal && !modal.hidden) Tapeo.closeTopDialog();
   }
 })();

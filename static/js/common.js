@@ -65,7 +65,121 @@ const Tapeo = (() => {
     });
   }
 
-  document.addEventListener("DOMContentLoaded", initNavigation);
+  // ----------------------------------------------------------- dialog manager
 
-  return { formatMoney, escapeHtml, toast, fetchJson };
+  /**
+   * Single owner of dialog behaviour for the whole application: at most one
+   * dialog open at a time, Escape / Cancel / close icon / backdrop close it,
+   * focus moves into the dialog on open and back to the trigger element on
+   * close, and focus is trapped while a dialog is open. Every dialog overlay
+   * must carry `data-dialog` to take part. A confirmation dialog opened over
+   * another dialog stacks on top; Escape closes only the topmost one, so the
+   * form underneath is never lost.
+   */
+  const DialogManager = (() => {
+    /** Stack of open dialogs, each paired with the element that opened it. */
+    const stack = [];
+
+    function topmost() {
+      return stack.length > 0 ? stack[stack.length - 1].overlay : null;
+    }
+
+    /** Closes every open dialog and returns focus to the original trigger. */
+    function closeAll() {
+      while (stack.length > 0) closeTopmost();
+    }
+
+    function closeTopmost() {
+      if (stack.length === 0) return;
+      const { overlay, trigger } = stack.pop();
+      overlay.hidden = true;
+      if (trigger && document.contains(trigger)) trigger.focus();
+    }
+
+    function isOpen(overlay) {
+      return stack.some((entry) => entry.overlay === overlay);
+    }
+
+    function openDialog(overlay, focusSelector) {
+      if (!overlay || overlay.hidden === false && isOpen(overlay)) return;
+      // Only one dialog may be open at a time: close anything else first.
+      closeAll();
+      const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      overlay.hidden = false;
+      stack.push({ overlay, trigger });
+      const focusTarget = focusSelector
+        ? overlay.querySelector(focusSelector)
+        : overlay.querySelector("[autofocus], input:not([type=hidden]), textarea, select, button");
+      if (focusTarget) focusTarget.focus();
+    }
+
+    function bindGlobal() {
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (stack.length > 0) {
+            event.stopPropagation();
+            closeTopmost();
+          }
+          return;
+        }
+        if (event.key !== "Tab") return;
+        const dialog = topmost();
+        if (!dialog) return;
+        // Simple focus trap: keep Tab inside the topmost open dialog.
+        const focusables = Array.from(dialog.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (!dialog.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
+
+      // Backdrop click and explicit close buttons (data-dialog-close).
+      document.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.matches("[data-dialog]") && isOpen(target)) {
+          target.hidden = true;
+          const entry = stack.find((item) => item.overlay === target);
+          if (entry) {
+            stack.splice(stack.indexOf(entry), 1);
+            if (entry.trigger && document.contains(entry.trigger)) entry.trigger.focus();
+          }
+          return;
+        }
+        const closer = target.closest("[data-dialog-close]");
+        if (closer) {
+          const overlay = closer.closest("[data-dialog]");
+          if (overlay) closeTopmost();
+        }
+      });
+    }
+
+    return { openDialog, closeAll, closeTopmost, isOpen, bindGlobal };
+  })();
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initNavigation();
+    DialogManager.bindGlobal();
+  });
+
+  return {
+    formatMoney,
+    escapeHtml,
+    toast,
+    fetchJson,
+    openDialog: DialogManager.openDialog,
+    closeDialogs: DialogManager.closeAll,
+    closeTopDialog: DialogManager.closeTopmost,
+  };
 })();
