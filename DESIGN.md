@@ -24,7 +24,7 @@ This document fixes the stack, the project structure and the main components. It
 | Config | manual env parsing + `dotenvy` for local dev only | Env vars only; no config file in production. |
 | Logging | `tracing` + `tracing-subscriber` (JSON output) | Structured logging; no `println!` for diagnostics. |
 | Time | `chrono` | Pickup-time validation, report date ranges. |
-| Random | `rand` + `base64` | Session tokens, CSRF tokens, order numbers. |
+| Random | `rand` + `hex` | Session tokens, CSRF tokens, order numbers. |
 
 ### Frontend (no frameworks, no bundler, no CDN)
 
@@ -124,6 +124,8 @@ tapeo/
 │   ├── integration.rs          # spawns the real binary against a throwaway PostgreSQL DB,
 │   │                           #   exercises the full HTTP surface end to end
 │   ├── menu_management.rs      # product & category management integration tests
+│   ├── dialogs.rs              # private-area dialog behaviour tests (browser when available,
+│   │                           markup/CSS/JS checks otherwise)
 │   └── unit.rs                 # pure-function unit tests
 └── scripts/
     ├── smoke-test.sh           # end-to-end check against a running deployment
@@ -242,7 +244,7 @@ Migration `002_seed_menu.sql` inserts sample categories (Starters, Mains, Drinks
 1. **Login**: verify Argon2id hash → create an in-memory session (12h TTL).
 2. **Cookie**: `tapeo_session=<token>; HttpOnly; SameSite=Strict; Path=/` (`Secure` toggleable via `COOKIE_SECURE=1`).
 3. **CSRF**: a per-session token embedded as a hidden `_csrf` field / `X-CSRF-Token` header in every private mutating request; verified on all of them (orders status changes, product and category changes).
-4. **Logout**: drop the session, clear the cookie, 303 to the login page.
+4. **Logout**: drop the session, clear the cookie, 303 to `/admin/login?logged_out=1` (a banner confirms the logout on the form).
 5. Failed login: re-render the login form with a generic error message (no user enumeration).
 
 ---
