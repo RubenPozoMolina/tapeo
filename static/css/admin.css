@@ -280,6 +280,16 @@
   text-align: center;
 }
 
+.login-notice {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid var(--success);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
 .login-back {
   display: block;
   margin-top: var(--space-4);

@@ -258,14 +258,21 @@ fn health(context: &RouteContext, _request: &mut Request, _params: Vec<String>, 
     }
 }
 
-fn login_form(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
+fn login_form(context: &RouteContext, request: &mut Request, _params: Vec<String>, query: String) -> HandlerResult {
     // Already-authenticated visitors go straight to the administration menu.
     if let Some(token) = handlers_admin::session_token_from(request) {
         if context.sessions.get(&token).is_some() {
             return Ok(redirect_response("/admin", None));
         }
     }
-    handlers_admin::login_page(&context.templates, None, None)
+    // After a logout the browser lands here with ?logged_out=1: confirm it.
+    let logged_out = web::parse_query(&query).contains_key("logged_out");
+    handlers_admin::login_page_with_notice(
+        &context.templates,
+        None,
+        None,
+        logged_out.then_some("You have been logged out."),
+    )
 }
 
 fn login_submit(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {

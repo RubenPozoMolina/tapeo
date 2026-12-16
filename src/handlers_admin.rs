@@ -55,7 +55,8 @@ pub fn authenticate(
     }
 }
 
-/// Renders the login page, optionally with an error message.
+/// Renders the login page, optionally with an error message or a
+/// "you have been logged out" confirmation banner.
 ///
 /// When a login attempt failed, the submitted username is echoed back into
 /// the form so the visitor does not have to retype it (the password never is).
@@ -63,6 +64,17 @@ pub fn login_page(
     templates: &TemplateEngine,
     error: Option<&str>,
     previous_username: Option<&str>,
+) -> AppResult<Response<std::io::Cursor<Vec<u8>>>> {
+    login_page_with_notice(templates, error, previous_username, None)
+}
+
+/// Like [`login_page`], but can also show a neutral confirmation banner
+/// (currently only the post-logout notice).
+pub fn login_page_with_notice(
+    templates: &TemplateEngine,
+    error: Option<&str>,
+    previous_username: Option<&str>,
+    notice: Option<&str>,
 ) -> AppResult<Response<std::io::Cursor<Vec<u8>>>> {
     let mut context = base_admin_context();
     context.insert("page_title".into(), "Staff login — Tapeo".into());
@@ -72,6 +84,13 @@ pub fn login_page(
         "login_error_block".into(),
         match error {
             Some(message) => format!("<p class=\"login-error\" role=\"alert\">{}</p>", escape_html(message)),
+            None => String::new(),
+        },
+    );
+    context.insert(
+        "login_notice_block".into(),
+        match notice {
+            Some(message) => format!("<p class=\"login-notice\" role=\"status\">{}</p>", escape_html(message)),
             None => String::new(),
         },
     );
