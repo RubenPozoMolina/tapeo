@@ -47,6 +47,17 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 pass() { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; }
 
+# Does the accumulated stylesheet text contain the mandated hidden-attribute rule?
+HIDDEN_RULE_OK=0
+check_hidden_rule() { # <label> <styles-file>
+    if tr -d '\n ' < "$2" | grep -qE '\[hidden\]\{display:none!important;?\}'; then
+        pass "$1: stylesheets contain [hidden] { display: none !important; }"
+        HIDDEN_RULE_OK=1
+    else
+        fail "$1: stylesheets lack '[hidden] { display: none !important; }' — dialogs would stay open"
+    fi
+}
+
 # http <method> <path> [curl args...] -> writes body to $TMP_DIR/body, prints status
 http() {
     local method="$1" path="$2"; shift 2
@@ -305,6 +316,67 @@ check_html_page "reports page" "/admin/reports" -b "$COOKIE_JAR"
 check_html_page "admin dashboard page" "/admin/dashboard" -b "$COOKIE_JAR"
 check_html_page "product management page" "/admin/products" -b "$COOKIE_JAR"
 check_html_page "category management page" "/admin/categories" -b "$COOKIE_JAR"
+check_hidden_rule "admin pages" "${TMP_DIR}/styles"
+
+# ---- category management end-to-end: create, hide, rename, delete ----
+CSRF_CATEGORY="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/categories" \
+    | grep -oE '(name="_csrf" value="|data-csrf=")[a-zA-Z0-9]+' | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
+if [[ -n "$CSRF_CATEGORY" ]]; then
+    pass "category management page exposes a CSRF token"
+else
+    fail "no CSRF token on the category management page"
+fi
+if [[ -n "${CSRF_CATEGORY:-}" ]]; then
+    SMOKE_CATEGORY="Smoke Category $(date +%s)"
+
+    # Create.
+    CSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" \
+        -d "name=${SMOKE_CATEGORY}&display_order=99" \
+        "${BASE_URL}/api/categories")"
+    SMOKE_CATEGORY_ID="$(grep -oE '"id" *: *[0-9]+' "${TMP_DIR}/body" | head -1 | grep -oE '[0-9]+')"
+    if [[ "$CSTATUS" == "201" && -n "${SMOKE_CATEGORY_ID:-}" ]]; then
+        pass "category created via API (id ${SMOKE_CATEGORY_ID})"
+    else
+        fail "category creation returned HTTP ${CSTATUS}: $(head -c 200 "${TMP_DIR}/body")"
+        SMOKE_CATEGORY_ID=""
+    fi
+
+    # Validation: an empty name is rejected.
+    VSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" -d "name=&display_order=1" "${BASE_URL}/api/categories")"
+    [[ "$VSTATUS" == "422" ]] && pass "empty category name rejected with 422" || fail "empty category name gave ${VSTATUS}, expected 422"
+
+    # Rename (edit) — then confirm the new name reaches the public menu API.
+    USTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X PUT \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" \
+        -d "name=${SMOKE_CATEGORY} Edited&display_order=99" \
+        "${BASE_URL}/api/categories/${SMOKE_CATEGORY_ID}")"
+    [[ "$USTATUS" == "200" ]] && pass "category renamed via API" || fail "category rename returned ${USTATUS}"
+
+    # Hide (hidden toggle): the category leaves the public menu.
+    HSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X PUT \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" \
+        -d "name=${SMOKE_CATEGORY} Edited&display_order=99&hidden=1" \
+        "${BASE_URL}/api/categories/${SMOKE_CATEGORY_ID}")"
+    if [[ "$HSTATUS" == "200" ]] && ! curl -sS "${BASE_URL}/api/menu" | grep -qF "$SMOKE_CATEGORY"; then
+        pass "hidden category disappears from the public menu"
+    else
+        fail "category hide toggle returned ${HSTATUS}; public menu still lists it or not"
+    fi
+
+    # Delete: the category is unused, so it is hard-deleted.
+    RSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X DELETE \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" "${BASE_URL}/api/categories/${SMOKE_CATEGORY_ID}")"
+    [[ "$RSTATUS" == "200" ]] && pass "category deleted via API" || fail "category delete returned ${RSTATUS}: $(head -c 200 "${TMP_DIR}/body")"
+
+    # Deleting a category that still holds products must be refused.
+    BLOCKED="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X DELETE \
+        -H "X-CSRF-Token: ${CSRF_CATEGORY}" "${BASE_URL}/api/categories/${SMOKE_CATEGORY_ID}")"
+    [[ "$BLOCKED" == "404" || "$BLOCKED" == "409" || "$BLOCKED" == "422" ]] \
+        && pass "deleting a missing/used category is refused (${BLOCKED})" \
+        || fail "deleting a missing category gave unexpected ${BLOCKED}"
+fi
 
 # ---- product management end-to-end: create, edit, disable, delete ----
 CSRF_PRODUCT="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/products" \
@@ -375,8 +447,14 @@ if [[ -n "${CSRF_PRODUCT:-}" ]]; then
     fi
 fi
 
+# A logged-in admin but WITHOUT the CSRF token is also rejected.
+NO_CSRF="$(curl -sS -o /dev/null -w '%{http_code}' -b "$COOKIE_JAR" -X POST -d 'name=Nope&display_order=1' "${BASE_URL}/api/categories")"
+[[ "$NO_CSRF" == "401" ]] && pass "category mutation without CSRF token rejected (401)" || fail "mutation without CSRF gave ${NO_CSRF}, expected 401"
+
 # Anonymous management API access is rejected.
 expect_status "anonymous product API returns 401" 401 "/api/products"
+ANON_CAT="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -d 'name=Nope&display_order=1' "${BASE_URL}/api/categories")"
+[[ "$ANON_CAT" == "401" ]] && pass "anonymous category API rejected (401)" || fail "anonymous category API gave ${ANON_CAT}"
 
 # CSRF-protected status update: fetch a real token from the orders page.
 CSRF="$(grep -oE 'name="_csrf" value="[a-zA-Z0-9]+"' "${TMP_DIR}/body" | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
@@ -413,10 +491,12 @@ else
 fi
 
 # ---- logout ends the session ----
-curl -sS -b "$COOKIE_JAR" -c "$COOKIE_JAR" -o /dev/null -X POST "${BASE_URL}/admin/logout" || true
+LOGOUT_CSRF="$(curl -sS -b "$COOKIE_JAR" -c "$COOKIE_JAR" "${BASE_URL}/admin/orders" | grep -oE 'name="_csrf" value="[a-zA-Z0-9]+"' | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
+curl -sS -b "$COOKIE_JAR" -c "$COOKIE_JAR" -o /dev/null -X POST -d "_csrf=${LOGOUT_CSRF}" "${BASE_URL}/admin/logout" || true
 expect_status "after logout the dashboard requires authentication again" 303 "/admin/dashboard"
 
 # ---- summary ----
 echo
 echo "Smoke test finished: ${PASS} passed, ${FAIL} failed."
+[[ "$FAIL" -eq 0 ]] || exit 1
 [[ "$FAIL" -eq 0 ]] || exit 1

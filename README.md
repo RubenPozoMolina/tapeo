@@ -66,11 +66,19 @@ Run the end-to-end smoke test against the running deployment:
 The script reads the published port and admin credentials from
 `.env.example`/`docker-compose.yml` (override with `BASE_URL`,
 `ADMIN_USERNAME` or `ADMIN_PASSWORD`), waits for `/health` with a bounded
-retry loop, then exercises every user-facing flow: public pages, the seeded
-menu, order creation, the confirmation page, admin login (including a wrong
-password), every private page, cost reports (JSON and CSV), logout, and that
-every referenced stylesheet/script is served with the correct Content-Type.
-It prints one line per check and exits non-zero on the first failure set.
+retry loop, then exercises every user-facing flow with real requests: public
+pages, the seeded menu (verified against the real database seed), order
+creation, the confirmation page, order validation errors, admin login
+(including a wrong password), every private page, product management
+(create/edit/disable/delete, visibility in the public menu), category
+management (create/rename/hide/delete, validation, CSRF), cost reports
+(JSON and CSV), logout, anonymous rejection of protected pages and APIs,
+the `[hidden] { display: none !important; }` rule that keeps dialogs closed,
+and a per-page look-and-feel contract: every `<link>`, `<script>` and `<img>`
+referenced by every page must answer 200 with a non-empty body and a suitable
+Content-Type, HTML pages must be served as `text/html`, and every class used
+in the markup must have a CSS selector. It prints one line per check and
+exits non-zero if any check fails.
 
 Stop and remove everything (including the database volume):
 
