@@ -94,7 +94,9 @@
       "\" aria-label=\"Edit " + escape(category.name) + "\">Edit</button>" +
       "<button class=\"btn btn-sm " + (category.hidden ? "btn-secondary" : "btn-danger") +
       "\" type=\"button\" data-hide-category data-id=\"" + category.id +
-      "\" data-hidden=\"" + (category.hidden ? "false" : "true") + "\" data-name=\"" + escape(category.name) +
+      "\" data-hidden=\"" + (category.hidden ? "true" : "false") + "\" data-name=\"" + escape(category.name) +
+      "\" data-description=\"" + escape(category.description || "") +
+      "\" data-order=\"" + category.display_order +
       "\" aria-label=\"" + (category.hidden ? "Show " : "Hide ") + escape(category.name) + "\">" +
       (category.hidden ? "Show" : "Hide") + "</button>" +
       "<button class=\"btn btn-sm btn-danger\" type=\"button\" data-delete-category data-id=\"" + category.id +
@@ -167,10 +169,17 @@
   }
 
   async function toggleHidden(button) {
-    const hidden = button.dataset.hidden === "true";
+    // data-hidden reflects the current state: the new value is the inverse.
+    const hidden = button.dataset.hidden !== "true";
     button.disabled = true;
     try {
+      // The update endpoint validates the full form (name, display order),
+      // so the quick toggle must resubmit the category's current values
+      // together with the new visibility flag.
       await requestCategory("/api/categories/" + encodeURIComponent(button.dataset.id), {
+        name: button.dataset.name,
+        description: button.dataset.description || "",
+        display_order: button.dataset.order || "0",
         hidden: hidden ? "1" : "0",
       }, "PUT");
       Tapeo.toast((hidden ? "Showing" : "Hid") + " category “" + button.dataset.name + "”.");

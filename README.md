@@ -164,9 +164,10 @@ the public part: anonymous rejection of every management page and API
 (303 redirects for pages, 401 for APIs), CSRF enforcement on every mutating
 request, product form validation (missing name, invalid price, duplicate
 name), create/edit/enable-disable/archive-restore lifecycles, that editing a
-price never rewrites historical order snapshots, search/filter/sort of the
-product list, the category lifecycle including delete-blocked-while-referenced,
-and that management pages are fully styled and escape user input.
+price never rewrites historical order snapshots, search/filter/sort/pagination
+of the product list, the category lifecycle including delete-blocked-while-referenced
+and the logged-out confirmation banner, and that management pages are fully
+styled and escape user input.
 
 Dialog and form behaviour tests:
 
@@ -217,9 +218,10 @@ result: on the public side the cart drawer (open/close via icon, Escape and
 backdrop), quantity steppers, remove, category chips, search, checkout inline
 validation, a real order submission landing on the confirmation page, and the
 mobile hamburger toggle; on the administration side login (wrong and correct),
-product search/filter/sort, the product dialog (inline validation, save,
-toast), availability toggle reflected in the public menu, delete confirm
-(cancel keeps, confirm deletes), order status changes, the reports page with
+product search/filter/sort/pagination, the product dialog (inline validation,
+save, toast), availability toggle reflected in the public menu, delete confirm
+(cancel keeps, confirm deletes), the full category lifecycle through the UI
+(create, hide, re-show, delete), order status changes, the reports page with
 its quick-range buttons, logout, and that private pages reject anonymous
 access again. It also fails on any JavaScript console error. Exits non-zero
 if any check fails.

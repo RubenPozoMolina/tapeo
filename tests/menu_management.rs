@@ -1086,3 +1086,70 @@ async fn management_pages_appear_in_every_page_styling_check() {
         assert!(html.contains("/admin/categories"), "{} links category management", path);
     }
 }
+#[tokio::test]
+async fn product_list_pagination_pages_through_results() {
+    let env = TestEnvironment::start().await;
+    let csrf = login(&env).await;
+    let category_id = first_category_id(&env).await;
+
+    // Create 25 uniquely named products so pagination (20 per page) must kick in.
+    let mut created = Vec::new();
+    for index in 0..25 {
+        let product_id = create_product(&env, &csrf, category_id, &format!("Paged Item {:02}", index), "1.50").await;
+        created.push(product_id);
+    }
+
+    // Page 1 and page 2 must not overlap and together must contain every item.
+    let mut seen = std::collections::HashSet::new();
+    for page in [1, 2] {
+        let response = env
+            .admin_client
+            .get(env.url(&format!("/api/products?q=Paged%20Item&sort=name&direction=asc&page={}", page)))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let payload: Value = response.json().await.unwrap();
+        let products = payload["products"].as_array().unwrap();
+        assert!(!products.is_empty(), "page {} has rows", page);
+        assert!(products.len() <= 20, "page {} respects the page size", page);
+        for product in products {
+            let id = product["id"].as_i64().unwrap();
+            assert!(seen.insert(id), "product {} appears on more than one page", id);
+        }
+    }
+    assert_eq!(seen.len(), 25, "both pages together contain all 25 products");
+
+    // A page beyond the end is empty, not an error.
+    let response = env
+        .admin_client
+        .get(env.url("/api/products?q=Paged%20Item&page=99"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = response.json().await.unwrap();
+    assert_eq!(payload["products"].as_array().unwrap().len(), 0, "page past the end is empty");
+}
+
+#[tokio::test]
+async fn logout_shows_confirmation_banner_on_login_page() {
+    let env = TestEnvironment::start().await;
+
+    // The logout redirect carries ?logged_out=1 and the login page confirms it.
+    let response = env
+        .admin_client
+        .get(env.url("/admin/login?logged_out=1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = response.text().await.unwrap();
+    assert!(html.contains("login-notice"), "logout confirmation banner is rendered");
+    assert!(html.contains("logged out"), "banner explains what happened");
+
+    // A plain login page visit shows no banner.
+    let response = env.anonymous_client.get(env.url("/admin/login")).send().await.unwrap();
+    let html = response.text().await.unwrap();
+    assert!(!html.contains("login-notice"), "no banner without the parameter");
+}

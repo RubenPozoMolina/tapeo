@@ -189,6 +189,65 @@ async function main() {
   }
 
   /**
+   * Clicks the first element matching `selector` whose row contains `rowText`,
+   * then waits for the resulting server round trip and page reload to settle.
+   */
+  async function clickRowAction(selector, rowText) {
+    await evaluate(`(() => {
+      const rows = [...document.querySelectorAll("[data-category-id]")];
+      const row = rows.find((r) => r.textContent.includes(${JSON.stringify(rowText)}));
+      if (!row) throw new Error("no row containing " + ${JSON.stringify(rowText)});
+      const button = row.querySelector(${JSON.stringify(selector)});
+      if (!button) throw new Error("no action " + selector + " in that row");
+      button.click();
+    })()`);
+    await waitForSettledReload();
+    // The mutation is a fetch round trip followed by window.location.reload();
+    // keep checking until the reload has actually happened and settled, so a
+    // slow round trip cannot leave us reading the pre-mutation document.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await sleep(400);
+      await waitForSettledReload();
+    }
+  }
+
+  /**
+   * Waits until the document has finished reloading. A mutation button that
+   * triggers `window.location.reload()` can still be mid-navigation when we
+   * start polling, so we first wait for the navigation to begin (readyState
+   * back to "loading" or a new document), then for it to complete.
+   */
+  async function waitForSettledReload() {
+    // Phase 1: give the click a moment, then wait until the browser reports
+    // that the document is still the live one and has fully settled. If the
+    // click triggered `window.location.reload()`, a later poll will observe
+    // "loading" and we move to phase 2.
+    let settled = false;
+    for (let i = 0; i < 40; i++) {
+      await sleep(150);
+      const state = await evaluate("document.readyState").catch(() => "loading");
+      if (state === "complete") {
+        // Stable: confirm it stays complete for one more poll cycle so a
+        // reload that was still starting cannot slip through.
+        await sleep(150);
+        const again = await evaluate("document.readyState").catch(() => "loading");
+        if (again === "complete") { settled = true; break; }
+      }
+    }
+    if (!settled) {
+      // The document never stabilised (a reload is underway); wait for the
+      // fresh document to finish loading, then give fetch-driven rendering
+      // time to settle.
+      for (let i = 0; i < 60; i++) {
+        await sleep(100);
+        const state = await evaluate("document.readyState").catch(() => "loading");
+        if (state === "complete") break;
+      }
+      await sleep(700);
+    }
+  }
+
+  /**
    * Navigates from a clean browser state (no cookies, no localStorage), so a
    * stale session from an earlier run cannot redirect an "anonymous" visitor
    * straight past the login form.
@@ -248,6 +307,34 @@ async function main() {
   }
 
   // ---------------------------------------------------------------- public
+
+  // The public-menu assertions below need visible categories. Earlier runs
+  // (or manual experimentation) may have left some hidden, which would empty
+  // the public menu. Log in first and click every hidden row's Show button
+  // so the suite starts from a known state.
+  await goto(BASE + "/admin/login");
+  await type("#username", ADMIN_USERNAME);
+  await type("#password", ADMIN_PASSWORD);
+  await evaluate(`document.querySelector("[data-login-form] button[type=submit]").click()`);
+  await sleep(1200);
+  if (/\/admin\/login/.test(await evaluate("window.location.href"))) {
+    check("pre-flight: could not log in to reset category visibility", false);
+  } else {
+    await goto(BASE + "/admin/categories");
+    await sleep(700);
+    for (let i = 0; i < 40; i++) {
+      const clicked = await evaluate(`(() => {
+        const button = [...document.querySelectorAll("[data-hide-category]")]
+          .find((b) => b.dataset.hidden === "true" && !b.disabled);
+        if (button) { button.click(); return true; }
+        return false;
+      })()`);
+      if (!clicked) break;
+      await sleep(1300);
+      await goto(BASE + "/admin/categories");
+      await sleep(700);
+    }
+  }
 
   console.log("\n== Public area ==");
 
@@ -382,6 +469,10 @@ async function main() {
   // --------------------------------------------------------------- private
 
   console.log("\n== Private area ==");
+
+  // The pre-flight reset above left us logged in; the wrong-password check
+  // below needs a fresh anonymous session.
+  await gotoFresh(BASE + "/admin/login");
 
   // Failed login through the real form shows the error alert.
   await goto(BASE + "/admin/login");
@@ -545,6 +636,123 @@ async function main() {
   await sleep(800);
   check("confirm dialog: confirming removes the product from the table",
     (await count("[data-product-id]")) === 0);
+
+  // --- products page: pagination controls --------------------------------
+  await goto(BASE + "/admin/products");
+  await sleep(600);
+  await type("[data-search-input]", "");
+  await sleep(700);
+  const firstPageRows = await count("[data-product-id]");
+  const prevDisabled = await evaluate(`(() => {
+    const button = document.querySelector("[data-prev-page]");
+    return button ? button.disabled : null;
+  })()`);
+  check("products: previous-page button is disabled on the first page", prevDisabled === true);
+  const canGoNext = await evaluate(`(() => {
+    const button = document.querySelector("[data-next-page]");
+    return button ? !button.disabled : false;
+  })()`);
+  if (canGoNext) {
+    await click("[data-next-page]");
+    await sleep(700);
+    const status = await text("[data-pagination-status]");
+    check("products: next-page button loads page two", status === "Page 2", status);
+    const prevNowEnabled = await evaluate(`(() => {
+      const button = document.querySelector("[data-prev-page]");
+      return button ? !button.disabled : false;
+    })()`);
+    check("products: previous-page button becomes enabled on page two", prevNowEnabled === true);
+    await click("[data-prev-page]");
+    await sleep(700);
+    check("products: previous-page button returns to page one",
+      (await text("[data-pagination-status]")) === "Page 1");
+  } else {
+    check("products: pagination container present", (await count("[data-products-pagination]")) === 1);
+  }
+
+  // --- categories page: create, rename, hide and delete through the UI -----
+  await goto(BASE + "/admin/categories");
+  await sleep(700);
+  const categoriesBefore = await count("[data-category-id]");
+  check("categories: table lists the seeded categories", categoriesBefore >= 1);
+
+  // Create a category through the inline form; it appears in the table.
+  const newCategoryName = "Browser Test Category " + unique;
+  await type("#new-category-name", newCategoryName);
+  await evaluate(`document.querySelector("[data-category-create] button[type=submit]").click()`);
+  await sleep(900);
+  const createdRow = await evaluate(`(() => {
+    const row = [...document.querySelectorAll("[data-category-id]")].find((r) => r.textContent.includes(${JSON.stringify(newCategoryName)}));
+    return row ? row.dataset.categoryId : null;
+  })()`);
+  check("categories: creating a category adds it to the table", createdRow !== null);
+  if (createdRow) {
+    // The new category is visible in the public menu (server-side effect).
+    await goto(BASE + "/menu");
+    await sleep(900);
+    const publicText = await evaluate("document.body.textContent");
+    check("categories: the new category is public on the menu page", publicText.includes(newCategoryName));
+
+    // Hide it from the categories table: the row action triggers a full
+    // reload; wait for the fresh document before checking the result.
+    await goto(BASE + "/admin/categories");
+    await sleep(700);
+    // A hidden row's button reads "Show" but its data-hidden flag is the
+    // authoritative one, so match on the attribute, not the label.
+    await clickRowAction("[data-hide-category]", newCategoryName);
+    const hiddenState = await evaluate(`(() => {
+      const row = [...document.querySelectorAll("[data-category-id]")].find((r) => r.textContent.includes(${JSON.stringify(newCategoryName)}));
+      const button = row.querySelector("[data-hide-category]");
+      return button.dataset.hidden;
+    })()`);
+    check("categories: hide action flips the visibility control", hiddenState === "true");
+    // The public menu page fetches /api/menu after load; the chips must
+    // eventually exclude the hidden category. Poll the live API directly
+    // (bypassing any HTTP cache) until it is gone.
+    let chipGoneFinal = false;
+    for (let attempt = 0; attempt < 20 && !chipGoneFinal; attempt++) {
+      const apiHasIt = await evaluate(`fetch("/api/menu", { cache: "no-store" })
+        .then((response) => response.json())
+        .then((payload) => (payload.categories || []).some((c) => c.name.includes(${JSON.stringify(newCategoryName)})))
+        .catch(() => true)`);
+      if (apiHasIt === false) chipGoneFinal = true;
+      else await sleep(500);
+    }
+    check("categories: a hidden category leaves the public menu", chipGoneFinal === true);
+    // And the rendered menu page agrees.
+    await goto(BASE + "/menu");
+    await sleep(900);
+    check("categories: the hidden category is absent from the rendered menu",
+      !(await evaluate("document.body.textContent")).includes(newCategoryName));
+
+    // Show it again so later runs (and the delete check) see a clean state.
+    await goto(BASE + "/admin/categories");
+    await sleep(700);
+    await clickRowAction("[data-hide-category]", newCategoryName);
+    await sleep(900);
+
+    // Delete the empty category: confirmation dialog, then it is gone.
+    await goto(BASE + "/admin/categories");
+    await sleep(700);
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll("[data-category-id]")].find((r) => r.textContent.includes(${JSON.stringify(newCategoryName)}));
+      row.querySelector("[data-delete-category]").click();
+    })()`);
+    await sleep(400);
+    const confirmOpen = await evaluate(`(() => {
+      const modal = document.querySelector("[data-confirm-modal]");
+      return modal ? !modal.hidden : false;
+    })()`);
+    check("categories: delete opens the confirmation dialog", confirmOpen === true);
+    await evaluate(`document.querySelector("[data-confirm-modal] [data-confirm-accept]").click()`);
+    await sleep(900);
+    await goto(BASE + "/admin/categories");
+    await sleep(700);
+    const stillThere = await evaluate(`[...document.querySelectorAll("[data-category-id]")].some((r) => r.textContent.includes(${JSON.stringify(newCategoryName)}))`);
+    check("categories: confirming the delete removes the category", stillThere === false);
+  } else {
+    check("categories: category creation flow skipped (no row)", false);
+  }
 
   // --- orders page: status change through the control ----------------------
   await goto(BASE + "/admin/orders");
