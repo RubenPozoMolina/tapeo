@@ -134,8 +134,7 @@ const TapeoCart = (() => {
     if (!drawer || !drawer.hidden) return;
     renderDrawer();
     drawerTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    drawer.hidden = false;
-    drawer.classList.add("cart-drawer-open");
+    Tapeo.openDialog(drawer, "button");
     if (overlay) { overlay.hidden = false; overlay.classList.add("cart-overlay-visible"); }
     const firstButton = drawer.querySelector("button");
     if (firstButton) firstButton.focus();
@@ -146,7 +145,7 @@ const TapeoCart = (() => {
     const overlay = document.querySelector("[data-cart-overlay]");
     if (!drawer || drawer.hidden) return;
     drawer.classList.remove("cart-drawer-open");
-    drawer.hidden = true;
+    Tapeo.closeTopDialog();
     if (overlay) {
       overlay.classList.remove("cart-overlay-visible");
       overlay.hidden = true;

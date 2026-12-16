@@ -250,7 +250,11 @@
 
   function closeModal() {
     const modal = document.querySelector("[data-category-modal]");
-    if (modal && !modal.hidden) Tapeo.closeTopDialog();
+    if (modal && !modal.hidden) {
+      Tapeo.closeTopDialog();
+    } else {
+      Tapeo.closeDialogs();
+    }
     state.editingId = null;
   }
 

@@ -151,11 +151,48 @@ SQL injection and XSS payloads, and a per-page look-and-feel contract
 (title, viewport meta, every referenced asset answering 200 with the right
 Content-Type, design tokens, landmarks, media queries).
 
+The `menu_management` suite covers the administration area as thoroughly as
+the public part: anonymous rejection of every management page and API
+(303 redirects for pages, 401 for APIs), CSRF enforcement on every mutating
+request, product form validation (missing name, invalid price, duplicate
+name), create/edit/enable-disable/archive-restore lifecycles, that editing a
+price never rewrites historical order snapshots, search/filter/sort of the
+product list, the category lifecycle including delete-blocked-while-referenced,
+and that management pages are fully styled and escape user input.
+
+Dialog and form behaviour tests:
+
+```bash
+TAPEO_TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:55432/postgres' \
+  cargo test --test dialogs
+```
+
+These assert the mandated browser contract on the markup, styles and scripts:
+dialogs start closed (`hidden` attribute wins over `display:flex`), open on
+demand, close via Cancel, close icon, backdrop and Escape, only one dialog is
+ever open (no stacking), focus moves into the dialog when it opens and returns
+to the trigger when it closes, and cart/form state survives a clean close.
+
+Real-browser dialog test (headless Chrome required, otherwise it skips):
+
+```bash
+node scripts/dialog-browser-test.js
+```
+
+The script starts the compiled server against a throwaway database, logs in
+over HTTP to obtain a session cookie, injects it into a headless Chrome
+(via the DevTools protocol) and drives the real pages: every dialog starts
+closed and opens on demand, Escape/Cancel/close-icon/backdrop all close it,
+opening a second dialog never stacks, focus is trapped inside and restored to
+the trigger afterwards, and the cart drawer behaves the same way. It exits
+non-zero if any check fails and skips gracefully when no Chrome binary is
+available.
+
 Optional UI audits against a running stack:
 
 ```bash
-./scripts/audit-ui.sh    # every class/id used by every page has a CSS rule
-node scripts/verify-ui.js # headless Chrome checks of rendered pages
+./scripts/audit-ui.sh     # every class/id used by every page has a CSS rule
+node scripts/verify-ui.js  # headless Chrome checks of rendered pages
 ```
 
 ## Project layout
@@ -165,8 +202,8 @@ src/          Rust backend (router, handlers, repository, services, templates)
 templates/    Server-rendered HTML templates ({{key}} substitution engine)
 static/       CSS and plain JavaScript frontend assets
 migrations/   Numbered SQL migrations, applied in order at startup
-tests/        Unit tests (tests/unit.rs) and end-to-end integration tests
-scripts/      Smoke test, UI audit and dev helpers
+tests/        Rust test suites: unit helpers, HTTP integration, admin management, dialog behaviour
+scripts/      Smoke test, dialog browser test, UI audit and dev helpers
 Dockerfile    Multi-stage build, non-root runtime image with health check
 docker-compose.yml  App + PostgreSQL with volume, health checks and .env values
 ```

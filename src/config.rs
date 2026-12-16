@@ -91,24 +91,38 @@ fn env_flag(key: &str, default: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    /// The process environment is global mutable state shared by every test
+    /// thread in this binary. Mutating it from parallel tests races; these
+    /// guards serialise every env-mutating test through one lock.
+    fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     #[test]
     fn missing_database_url_is_reported() {
         // Remember and restore the ambient value: lib unit tests run inside the
         // same process as every other #[cfg(test)] test, and integration tests
         // spawn the server binary as a child process that reads DATABASE_URL.
+        let _guard = env_lock();
         let saved = std::env::var("DATABASE_URL").ok();
         std::env::remove_var("DATABASE_URL");
         let result = Config::from_env();
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("DATABASE_URL"));
-        if let Some(value) = saved {
-            std::env::set_var("DATABASE_URL", value);
+        match saved {
+            Some(value) => std::env::set_var("DATABASE_URL", value),
+            None => std::env::remove_var("DATABASE_URL"),
         }
     }
 
     #[test]
     fn short_session_secret_is_reported() {
+        let _guard = env_lock();
         let saved_url = std::env::var("DATABASE_URL").ok();
         let saved_secret = std::env::var("SESSION_SECRET").ok();
         std::env::set_var("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/postgres");

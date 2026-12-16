@@ -396,7 +396,11 @@
 
   function closeProductModal() {
     const modal = document.querySelector("[data-product-modal]");
-    if (modal && !modal.hidden) Tapeo.closeTopDialog();
+    if (modal && !modal.hidden) {
+      Tapeo.closeTopDialog();
+    } else {
+      Tapeo.closeDialogs();
+    }
     state.editingId = null;
   }
 
