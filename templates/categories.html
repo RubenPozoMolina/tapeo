@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{page_title}}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body class="{{body_class}}" data-categories="{{{categories_json}}}" data-csrf="{{{csrf_token}}}">
+<a class="visually-hidden" href="#main">Skip to main content</a>
+
+<div class="admin-shell">
+  <aside class="admin-sidebar" aria-label="Administration navigation">
+    <a class="admin-brand" href="/admin">
+      <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#c74219"/><text x="16" y="22" text-anchor="middle" font-size="16" fill="#fff">T</text></svg>
+      <span>{{brand}} staff</span>
+    </a>
+    <nav class="admin-nav">
+      <a class="admin-nav-link" href="/admin/dashboard" data-nav="dashboard">Dashboard</a>
+      <a class="admin-nav-link" href="/admin/orders" data-nav="orders">Orders</a>
+      <a class="admin-nav-link" href="/admin/products" data-nav="products">Products</a>
+      <a class="admin-nav-link admin-nav-link-active" href="/admin/categories" data-nav="categories" aria-current="page">Categories</a>
+      <a class="admin-nav-link" href="/admin/reports" data-nav="reports">Cost reports</a>
+      <a class="admin-nav-link" href="/admin" data-nav="menu">Administration menu</a>
+      <a class="admin-nav-link" href="/" target="_blank" rel="noopener">View shop</a>
+    </nav>
+    <div class="admin-sidebar-footer">
+      <span class="admin-username" title="{{username}}">{{username}}</span>
+      <form method="post" action="/admin/logout">
+        <button class="btn btn-sm btn-danger" type="submit">Log out</button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="admin-main" id="main">
+    <h1 class="admin-page-title">Categories</h1>
+    <p class="admin-page-hint">Hidden categories disappear from the public menu but keep their products. A category can only be deleted when no product uses it.</p>
+
+    <form class="category-create-form" data-category-create novalidate>
+      <div class="field">
+        <label class="field-label" for="new-category-name">New category name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input class="field-input" id="new-category-name" name="name" type="text" maxlength="100" required autocomplete="off">
+        <p class="field-error" data-error-for="name" hidden></p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-category-order">Display order</label>
+        <input class="field-input" id="new-category-order" name="display_order" type="text" inputmode="numeric" value="0">
+        <p class="field-error" data-error-for="display_order" hidden></p>
+      </div>
+      <button class="btn btn-primary" type="submit" data-category-create-button>Add category</button>
+    </form>
+
+    <div class="data-table-wrap">
+      <table class="data-table" data-categories-table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Description</th>
+            <th scope="col" class="numeric">Products</th>
+            <th scope="col" class="numeric">Order</th>
+            <th scope="col">Visibility</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody data-categories-body>
+          <tr class="data-empty-row"><td colspan="6"><span class="skeleton" data-skeleton>Loading categories&hellip;</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="empty-state" data-categories-empty hidden>
+      <p class="empty-state-text">No categories yet. Create the first one above.</p>
+    </div>
+    <div class="error-state" data-categories-error hidden>
+      <p class="error-state-text" data-categories-error-text></p>
+      <button class="btn btn-secondary btn-sm" type="button" data-retry>Retry</button>
+    </div>
+  </main>
+</div>
+
+<!-- Rename / reorder / visibility modal -->
+<div class="modal-overlay" data-category-modal hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="category-modal-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="category-modal-title" data-modal-title>Edit category</h2>
+      <button class="modal-close" type="button" data-modal-close aria-label="Close dialog">&times;</button>
+    </div>
+    <form class="modal-form" data-category-form novalidate>
+      <input type="hidden" name="id" data-form-id>
+      <div class="field">
+        <label class="field-label" for="category-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input class="field-input" id="category-name" name="name" type="text" maxlength="100" required autocomplete="off">
+        <p class="field-error" data-error-for="name" hidden></p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="category-description">Description</label>
+        <textarea class="field-input" id="category-description" name="description" rows="2"></textarea>
+      </div>
+      <div class="field">
+        <label class="field-label" for="category-order">Display order</label>
+        <input class="field-input" id="category-order" name="display_order" type="text" inputmode="numeric">
+        <p class="field-error" data-error-for="display_order" hidden></p>
+      </div>
+      <div class="field field-switch">
+        <span class="field-label">Visibility</span>
+        <label class="switch">
+          <input type="checkbox" data-form-hidden>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-text">Hidden in the public menu</span>
+        </label>
+      </div>
+      <p class="form-level-error" data-form-level-error hidden role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" type="button" data-modal-close>Cancel</button>
+        <button class="btn btn-primary" type="submit" data-submit-button>Save category</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete confirmation -->
+<div class="modal-overlay" data-confirm-modal hidden>
+  <div class="modal modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="modal-header">
+      <h2 class="modal-title" id="confirm-title">Delete category</h2>
+      <button class="modal-close" type="button" data-confirm-cancel aria-label="Cancel">&times;</button>
+    </div>
+    <p class="modal-text" id="confirm-text" data-confirm-text></p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" type="button" data-confirm-cancel>Cancel</button>
+      <button class="btn btn-danger" type="button" data-confirm-accept data-confirm-label>Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/categories.js"></script>
+</body>
+</html>

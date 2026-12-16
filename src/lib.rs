@@ -9,6 +9,7 @@
 pub mod config;
 pub mod error;
 pub mod handlers_admin;
+pub mod handlers_products;
 pub mod handlers_public;
 pub mod logging;
 pub mod migrate;

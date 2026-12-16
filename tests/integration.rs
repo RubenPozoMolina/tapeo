@@ -377,7 +377,7 @@ async fn unknown_order_confirmation_is_404(env: &TestEnvironment) {
 }
 
 async fn anonymous_private_pages_redirect(env: &TestEnvironment) {
-    for path in ["/admin", "/admin/dashboard", "/admin/orders", "/admin/reports"] {
+    for path in ["/admin", "/admin/dashboard", "/admin/orders", "/admin/reports", "/admin/products", "/admin/categories"] {
         let response = env.anonymous_client.get(env.url(path)).send().await.unwrap();
         assert_eq!(
             response.status(),
@@ -863,7 +863,7 @@ async fn every_page_is_fully_styled() {
 
     // Private pages (authenticated).
     login(&env.admin_client, &env.base_url).await;
-    for path in ["/admin", "/admin/orders", "/admin/reports", "/admin/dashboard"] {
+    for path in ["/admin", "/admin/orders", "/admin/reports", "/admin/dashboard", "/admin/products", "/admin/categories"] {
         let html = fetch_page(&env, &env.admin_client, path).await;
         assert!(html.contains("<title>"), "{} has a title", path);
         assert!(html.contains("viewport"), "{} has the viewport meta", path);

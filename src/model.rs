@@ -10,6 +10,10 @@ pub struct Category {
     pub name: String,
     pub description: String,
     pub display_order: i32,
+    /// Hidden categories are removed from the public menu but keep existing.
+    pub hidden: bool,
+    /// Number of products in this category (for the management screen).
+    pub product_count: i64,
 }
 
 /// A menu product with its cost and sale price.
@@ -25,6 +29,9 @@ pub struct Product {
     pub sale_price: Decimal,
     pub available: bool,
     pub display_order: i32,
+    /// Archived products are soft-deleted: hidden from the public menu and
+    /// from the management list unless the archived filter is requested.
+    pub archived: bool,
 }
 
 /// A category together with its products (used by the menu JSON endpoint).
@@ -157,4 +164,70 @@ impl DashboardStats {
 pub struct StaffUser {
     pub id: i32,
     pub username: String,
+}
+
+/// Staff-supplied data when creating or editing a product.
+///
+/// All fields arrive as strings from forms/JSON and are validated by
+/// `validation::validate_product_form` before touching the database.
+#[derive(Debug, Clone, Default)]
+pub struct ProductForm {
+    pub name: String,
+    pub description: String,
+    pub category_id: String,
+    pub unit_cost: String,
+    pub sale_price: String,
+    pub available: bool,
+    pub display_order: String,
+}
+
+impl ProductForm {
+    /// Builds a form from url-encoded form fields.
+    pub fn from_form(form: &std::collections::HashMap<String, String>) -> Self {
+        Self {
+            name: form.get("name").cloned().unwrap_or_default(),
+            description: form.get("description").cloned().unwrap_or_default(),
+            category_id: form.get("category_id").cloned().unwrap_or_default(),
+            unit_cost: form.get("unit_cost").cloned().unwrap_or_default(),
+            sale_price: form.get("sale_price").cloned().unwrap_or_default(),
+            available: matches!(form.get("available").map(String::as_str), Some("1") | Some("true") | Some("on")),
+            display_order: form.get("display_order").cloned().unwrap_or_default(),
+        }
+    }
+}
+
+/// Staff-supplied data when creating, renaming or reordering a category.
+#[derive(Debug, Clone, Default)]
+pub struct CategoryForm {
+    pub name: String,
+    pub description: String,
+    pub display_order: String,
+}
+
+impl CategoryForm {
+    /// Builds a form from url-encoded form fields.
+    pub fn from_form(form: &std::collections::HashMap<String, String>) -> Self {
+        Self {
+            name: form.get("name").cloned().unwrap_or_default(),
+            description: form.get("description").cloned().unwrap_or_default(),
+            display_order: form.get("display_order").cloned().unwrap_or_default(),
+        }
+    }
+}
+
+/// Filter options for the management product list.
+#[derive(Debug, Clone, Default)]
+pub struct ProductListQuery {
+    /// Case-insensitive substring match on the product name.
+    pub search: String,
+    /// Filter by category id ("all" or empty means no filter).
+    pub category_id: String,
+    /// "available" / "unavailable" / "archived" / "" (default: non-archived).
+    pub availability: String,
+    /// Sort column: name, category, unit_cost, sale_price or margin.
+    pub sort: String,
+    /// Sort direction: "asc" or "desc".
+    pub direction: String,
+    /// 1-based page number.
+    pub page: i64,
 }

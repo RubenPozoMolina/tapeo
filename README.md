@@ -16,6 +16,11 @@ and cost/revenue reports.
 **Private area** (staff)
 - Argon2id password authentication with session cookies and CSRF protection
 - Orders list with status management
+- Product management: list with search, filters and sorting, create, edit,
+  enable/disable, delete (products referenced by orders are archived instead
+  of removed)
+- Category management: list, create, rename, hide/show, delete (blocked while
+  products still reference the category)
 - Cost report with totals, breakdown by day, by product and by category
 - CSV export of the cost report
 
@@ -128,7 +133,9 @@ docker run -d --name tapeo-test-db -e POSTGRES_USER=postgres -e POSTGRES_PASSWOR
   -e POSTGRES_DB=postgres -p 55432:5432 postgres:16-alpine
 # wait until it accepts connections, then:
 TAPEO_TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:55432/postgres' \
-  cargo test --test integration
+  cargo test --test integration          # orders, auth, reports
+TAPEO_TEST_DATABASE_URL='postgresql://postgres:postgres@localhost:55432/postgres' \
+  cargo test --test menu_management      # product & category management
 docker rm -f tapeo-test-db
 ```
 

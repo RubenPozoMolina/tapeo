@@ -5,4 +5,4 @@
 
 INSERT INTO staff_users (username, password_hash)
 SELECT '{{ADMIN_USERNAME}}', '{{ADMIN_PASSWORD_HASH}}'
-WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE username = '{{ADMIN_USERNAME}}');
+WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE LOWER(username) = LOWER('{{ADMIN_USERNAME}}'));

@@ -8,9 +8,10 @@ use tracing::debug;
 
 use crate::error::AppError;
 use crate::handlers_admin;
+use crate::handlers_products;
 use crate::handlers_public;
 use crate::repository::PostgresRepository;
-use crate::service::{OrderService, ReportService};
+use crate::service::{MenuService, OrderService, ReportService};
 use crate::session::SessionStore;
 use crate::template::TemplateEngine;
 use crate::web;
@@ -20,6 +21,7 @@ pub struct RouteContext {
     pub repository: PostgresRepository,
     pub order_service: OrderService,
     pub report_service: ReportService,
+    pub menu_service: MenuService,
     pub sessions: SessionStore,
     pub templates: TemplateEngine,
     pub static_path: PathBuf,
@@ -63,8 +65,21 @@ impl Router {
             ("GET", "/admin/orders", orders_page),
             ("POST", "/admin/orders/{id}/status", order_status),
             ("GET", "/admin/reports", reports_page),
+            ("GET", "/admin/categories", categories_page),
             ("GET", "/api/reports/cost", cost_report_json),
             ("GET", "/api/reports/cost/csv", cost_report_csv),
+            // ---- private: product management ----
+            ("GET", "/admin/products", products_page),
+            ("GET", "/api/products", products_json),
+            ("POST", "/api/products", create_product),
+            ("PUT", "/api/products/{id}", update_product),
+            ("PATCH", "/api/products/{id}/availability", toggle_availability),
+            ("DELETE", "/api/products/{id}", delete_product),
+            ("POST", "/api/products/{id}/restore", restore_product),
+            // ---- private: category management ----
+            ("POST", "/api/categories", create_category),
+            ("PUT", "/api/categories/{id}", update_category),
+            ("DELETE", "/api/categories/{id}", delete_category),
         ];
 
         Self {
@@ -316,6 +331,67 @@ fn cost_report_json(context: &RouteContext, request: &mut Request, _params: Vec<
 
 fn cost_report_csv(context: &RouteContext, request: &mut Request, _params: Vec<String>, query: String) -> HandlerResult {
     handlers_admin::cost_report_csv(request, &context.sessions, &context.report_service, &query)
+}
+
+// ---- product & category management
+
+fn products_page(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
+    handlers_products::products_page(&context.templates, request, &context.sessions, &context.menu_service)
+}
+
+fn categories_page(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
+    handlers_products::categories_page(&context.templates, request, &context.sessions, &context.menu_service)
+}
+
+fn products_json(context: &RouteContext, request: &mut Request, _params: Vec<String>, query: String) -> HandlerResult {
+    handlers_products::products_json(request, &context.sessions, &context.menu_service, &query)
+}
+
+fn create_product(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
+    handlers_products::create_product(request, &context.sessions, &context.menu_service)
+}
+
+fn update_product(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::update_product(request, &context.sessions, &context.menu_service, id)
+}
+
+fn toggle_availability(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::toggle_product_availability(request, &context.sessions, &context.menu_service, id)
+}
+
+fn delete_product(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::delete_product(request, &context.sessions, &context.menu_service, id)
+}
+
+fn restore_product(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::restore_product(request, &context.sessions, &context.menu_service, id)
+}
+
+fn create_category(context: &RouteContext, request: &mut Request, _params: Vec<String>, _query: String) -> HandlerResult {
+    handlers_products::create_category(request, &context.sessions, &context.menu_service)
+}
+
+fn update_category(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::update_category(request, &context.sessions, &context.menu_service, id)
+}
+
+fn delete_category(context: &RouteContext, request: &mut Request, params: Vec<String>, _query: String) -> HandlerResult {
+    let id = parse_id_param(&params)?;
+    handlers_products::delete_category(request, &context.sessions, &context.menu_service, id)
+}
+
+/// Parses the first path parameter as a positive integer id.
+fn parse_id_param(params: &[String]) -> Result<i32, AppError> {
+    params
+        .first()
+        .and_then(|value| value.parse::<i32>().ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(|| AppError::BadRequest("invalid id".into()))
 }
 
 /// Builds a 303 See Other redirect response.

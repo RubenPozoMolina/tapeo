@@ -356,6 +356,11 @@ section:focus,
   text-align: center;
 }
 
+.error-state-text {
+  margin: 0;
+  font-weight: var(--font-weight-medium, 500);
+}
+
 .skeleton {
   position: relative;
   overflow: hidden;

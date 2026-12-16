@@ -13,7 +13,7 @@ use crate::migrate::MigrationRunner;
 use crate::repository::PostgresRepository;
 use crate::router::{RouteContext, Router};
 use crate::security;
-use crate::service::{OrderService, ReportService};
+use crate::service::{MenuService, OrderService, ReportService};
 use crate::session::SessionStore;
 use crate::template::TemplateEngine;
 
@@ -41,6 +41,7 @@ pub fn run(config: Config) -> Result<(), AppError> {
         repository: repository.clone(),
         order_service: OrderService::new(repository.clone()),
         report_service: ReportService::new(repository.clone()),
+        menu_service: MenuService::new(repository.clone()),
         sessions: SessionStore::new(),
         templates: TemplateEngine::new(&config.templates_path),
         static_path: config.static_path.clone().into(),

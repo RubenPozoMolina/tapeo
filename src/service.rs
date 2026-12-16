@@ -119,6 +119,161 @@ impl ReportService {
     }
 }
 
+/// Orchestrates menu management (products and categories) for staff users.
+///
+/// Every mutation is validated server-side, audited with the acting username
+/// and applied through the repository. The service never trusts client input.
+pub struct MenuService {
+    repository: PostgresRepository,
+}
+
+/// Result of deleting a product: whether it was removed or archived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProductDeletion {
+    /// The product had no orders and was physically removed.
+    Deleted,
+    /// Orders reference the product, so it was archived instead.
+    Archived,
+}
+
+impl MenuService {
+    pub fn new(repository: PostgresRepository) -> Self {
+        Self { repository }
+    }
+
+    /// Lists products for the management screen.
+    pub fn list_products(&self, query: &crate::model::ProductListQuery) -> AppResult<Vec<crate::model::Product>> {
+        self.repository.list_products(query)
+    }
+
+    /// Lists every category with its product count.
+    pub fn list_categories(&self) -> AppResult<Vec<crate::model::Category>> {
+        self.repository.list_categories()
+    }
+
+    /// Creates a product after full validation; returns its id.
+    pub fn create_product(&self, username: &str, form: &crate::model::ProductForm) -> AppResult<i32> {
+        let names = self.repository.active_product_names(None)?;
+        let categories = self.repository.list_categories()?;
+        validation::validate_product_form(form, &names, &categories)?;
+
+        let id = self.repository.create_product(form)?;
+        self.repository.record_audit(username, "product.create", "product", Some(&id.to_string()), form.name.trim());
+        info!(product_id = id, username, "product created");
+        Ok(id)
+    }
+
+    /// Edits a product after full validation.
+    pub fn update_product(&self, username: &str, product_id: i32, form: &crate::model::ProductForm) -> AppResult<()> {
+        if self.repository.get_product(product_id)?.is_none() {
+            return Err(AppError::NotFound("product not found".into()));
+        }
+        let names = self.repository.active_product_names(Some(product_id))?;
+        let categories = self.repository.list_categories()?;
+        validation::validate_product_form(form, &names, &categories)?;
+
+        if !self.repository.update_product(product_id, form)? {
+            return Err(AppError::NotFound("product not found".into()));
+        }
+        self.repository.record_audit(username, "product.update", "product", Some(&product_id.to_string()), form.name.trim());
+        info!(product_id, username, "product updated");
+        Ok(())
+    }
+
+    /// Toggles availability of a product (quick action from the list).
+    pub fn set_availability(&self, username: &str, product_id: i32, available: bool) -> AppResult<()> {
+        if !self.repository.set_product_availability(product_id, available)? {
+            return Err(AppError::NotFound("product not found".into()));
+        }
+        self.repository.record_audit(username, if available { "product.enable" } else { "product.disable" }, "product", Some(&product_id.to_string()), "");
+        info!(product_id, available, username, "product availability changed");
+        Ok(())
+    }
+
+    /// Deletes a product without orders, archiving it when orders exist.
+    pub fn remove_product(&self, username: &str, product_id: i32) -> AppResult<ProductDeletion> {
+        if self.repository.get_product(product_id)?.is_none() {
+            return Err(AppError::NotFound("product not found".into()));
+        }
+        if self.repository.product_has_orders(product_id)? {
+            self.repository.archive_product(product_id)?;
+            self.repository.record_audit(username, "product.archive", "product", Some(&product_id.to_string()), "");
+            info!(product_id, username, "product archived (referenced by orders)");
+            Ok(ProductDeletion::Archived)
+        } else {
+            self.repository.delete_product(product_id)?;
+            self.repository.record_audit(username, "product.delete", "product", Some(&product_id.to_string()), "");
+            info!(product_id, username, "product deleted");
+            Ok(ProductDeletion::Deleted)
+        }
+    }
+
+    /// Restores an archived product.
+    pub fn restore_product(&self, username: &str, product_id: i32) -> AppResult<()> {
+        if !self.repository.restore_product(product_id)? {
+            return Err(AppError::NotFound("archived product not found".into()));
+        }
+        self.repository.record_audit(username, "product.restore", "product", Some(&product_id.to_string()), "");
+        info!(product_id, username, "product restored");
+        Ok(())
+    }
+
+    /// Creates a category after validation.
+    pub fn create_category(&self, username: &str, form: &crate::model::CategoryForm) -> AppResult<i32> {
+        validation::validate_category_form(form)?;
+        self.ensure_category_name_free(form, None)?;
+        let id = self.repository.create_category(form)?;
+        self.repository.record_audit(username, "category.create", "category", Some(&id.to_string()), form.name.trim());
+        info!(category_id = id, username, "category created");
+        Ok(id)
+    }
+
+    /// Renames / reorders / shows or hides a category.
+    pub fn update_category(&self, username: &str, category_id: i32, form: &crate::model::CategoryForm, hidden: Option<bool>) -> AppResult<()> {
+        validation::validate_category_form(form)?;
+        self.ensure_category_name_free(form, Some(category_id))?;
+        if !self.repository.update_category(category_id, form, hidden)? {
+            return Err(AppError::NotFound("category not found".into()));
+        }
+        let action = match hidden {
+            Some(true) => "category.hide",
+            Some(false) => "category.show",
+            None => "category.update",
+        };
+        self.repository.record_audit(username, action, "category", Some(&category_id.to_string()), form.name.trim());
+        info!(category_id, username, "category updated");
+        Ok(())
+    }
+
+    /// Deletes a category only when empty (repository enforces the rule).
+    pub fn delete_category(&self, username: &str, category_id: i32) -> AppResult<()> {
+        match self.repository.delete_category(category_id)? {
+            true => {
+                self.repository.record_audit(username, "category.delete", "category", Some(&category_id.to_string()), "");
+                info!(category_id, username, "category deleted");
+                Ok(())
+            }
+            false => Err(AppError::NotFound("category not found".into())),
+        }
+    }
+
+    /// Rejects category names already used by another category (case-insensitive).
+    fn ensure_category_name_free(&self, form: &crate::model::CategoryForm, exclude_id: Option<i32>) -> AppResult<()> {
+        let name = form.name.trim().to_lowercase();
+        let categories = self.repository.list_categories()?;
+        let duplicate = categories.iter().any(|category| {
+            category.name.to_lowercase() == name && Some(category.id) != exclude_id
+        });
+        if duplicate {
+            return Err(AppError::Validation(vec![crate::error::ValidationError {
+                field: "name".to_string(),
+                message: "a category with this name already exists".to_string(),
+            }]));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

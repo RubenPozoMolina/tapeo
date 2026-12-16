@@ -303,11 +303,85 @@ expect_body "menu management page renders" 'product|Product|price' "/admin" -b "
 check_html_page "admin orders page" "/admin/orders" -b "$COOKIE_JAR"
 check_html_page "reports page" "/admin/reports" -b "$COOKIE_JAR"
 check_html_page "admin dashboard page" "/admin/dashboard" -b "$COOKIE_JAR"
+check_html_page "product management page" "/admin/products" -b "$COOKIE_JAR"
+check_html_page "category management page" "/admin/categories" -b "$COOKIE_JAR"
+
+# ---- product management end-to-end: create, edit, disable, delete ----
+CSRF_PRODUCT="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/products" \
+    | grep -oE '(name="_csrf" value="|data-csrf=")[a-zA-Z0-9]+' | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
+if [[ -n "$CSRF_PRODUCT" ]]; then
+    pass "product management page exposes a CSRF token"
+else
+    fail "no CSRF token on the product management page"
+fi
+if [[ -n "${CSRF_PRODUCT:-}" ]]; then
+    # The embedded category JSON is raw (unescaped quotes), so extract ids
+    # without relying on quote matching.
+    SMOKE_CATEGORY_ID="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/categories" \
+        | grep -oE '"id":[0-9]+' | head -1 | grep -oE '[0-9]+')"
+    SMOKE_NAME="Smoke Dish $(date +%s)"
+
+    # Create.
+    CSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" \
+        -H "X-CSRF-Token: ${CSRF_PRODUCT}" \
+        -d "name=${SMOKE_NAME}&category_id=${SMOKE_CATEGORY_ID}&unit_cost=1.00&sale_price=5.50&display_order=99&available=1" \
+        "${BASE_URL}/api/products")"
+    SMOKE_PRODUCT_ID="$(grep -oE '"id" *: *[0-9]+' "${TMP_DIR}/body" | head -1 | grep -oE '[0-9]+')"
+    if [[ "$CSTATUS" == "201" && -n "${SMOKE_PRODUCT_ID:-}" ]]; then
+        pass "product created via API (id ${SMOKE_PRODUCT_ID})"
+    else
+        fail "product creation returned HTTP ${CSTATUS}: $(head -c 200 "${TMP_DIR}/body")"
+        SMOKE_PRODUCT_ID=""
+    fi
+
+    if [[ -n "${SMOKE_PRODUCT_ID:-}" ]]; then
+        # Visible in the public menu.
+        if curl -sS "${BASE_URL}/api/menu" | grep -qF "$SMOKE_NAME"; then
+            pass "created product appears in the public menu"
+        else
+            fail "created product missing from the public menu"
+        fi
+
+        # Rename (edit).
+        USTATUS="$(curl -sS -o /dev/null -w '%{http_code}' -b "$COOKIE_JAR" -X PUT \
+            -H "X-CSRF-Token: ${CSRF_PRODUCT}" \
+            -d "name=${SMOKE_NAME} Edited&category_id=${SMOKE_CATEGORY_ID}&unit_cost=1.00&sale_price=6.60&display_order=99&available=1" \
+            "${BASE_URL}/api/products/${SMOKE_PRODUCT_ID}")"
+        [[ "$USTATUS" == "200" ]] && pass "product edited via API" || fail "product edit returned ${USTATUS}"
+
+        # Disable (availability toggle): the product leaves the public menu
+        # but stays listed (disabled) in the management API.
+        DSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X PATCH \
+            -H "X-CSRF-Token: ${CSRF_PRODUCT}" -d "available=0" \
+            "${BASE_URL}/api/products/${SMOKE_PRODUCT_ID}/availability")"
+        # The product must no longer be orderable from the public menu.
+        ORDER_STATUS="$(curl -sS -o "${TMP_DIR}/order" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+            -d "{\"customer_name\":\"Smoke Tester\",\"customer_phone\":\"600123456\",\"pickup_time\":\"${PICKUP_TIME}\",\"items\":[{\"product_id\":${SMOKE_PRODUCT_ID},\"quantity\":1}]}" \
+            "${BASE_URL}/api/orders")"
+        if [[ "$DSTATUS" == "200" && "$ORDER_STATUS" == "422" ]]; then
+            pass "disabled product is no longer orderable"
+        else
+            fail "availability toggle returned ${DSTATUS}; ordering the disabled product gave ${ORDER_STATUS}"
+        fi
+
+        # Delete (no orders reference it, so it is hard-deleted).
+        RSTATUS="$(curl -sS -o "${TMP_DIR}/body" -w '%{http_code}' -b "$COOKIE_JAR" -X DELETE \
+            -H "X-CSRF-Token: ${CSRF_PRODUCT}" "${BASE_URL}/api/products/${SMOKE_PRODUCT_ID}")"
+        if [[ "$RSTATUS" == "200" ]] && ! curl -sS "${BASE_URL}/api/menu" | grep -qF "${SMOKE_NAME}"; then
+            pass "deleted product leaves the public menu"
+        else
+            fail "product delete returned ${RSTATUS}: $(head -c 200 "${TMP_DIR}/body")"
+        fi
+    fi
+fi
+
+# Anonymous management API access is rejected.
+expect_status "anonymous product API returns 401" 401 "/api/products"
 
 # CSRF-protected status update: fetch a real token from the orders page.
-CSRF="$(grep -oE 'name="_csrf" value="[a-f0-9]+"' "${TMP_DIR}/body" | head -1 | grep -oE '[a-f0-9]{16,}' || true)"
+CSRF="$(grep -oE 'name="_csrf" value="[a-zA-Z0-9]+"' "${TMP_DIR}/body" | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
 if [[ -z "$CSRF" ]]; then
-    CSRF="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/orders" | grep -oE 'name="_csrf" value="[a-f0-9]+"' | head -1 | grep -oE '[a-f0-9]{16,}' || true)"
+    CSRF="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/orders" | grep -oE 'name="_csrf" value="[a-zA-Z0-9]+"' | head -1 | grep -oE '[a-zA-Z0-9]{16,}' || true)"
 fi
 if [[ -n "$CSRF" ]]; then
     ORDER_ID="$(curl -sS -b "$COOKIE_JAR" "${BASE_URL}/admin/orders" | grep -oE 'data-order-id="[0-9]+"' | head -1 | grep -oE '[0-9]+' || true)"

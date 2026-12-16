@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{page_title}}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body class="{{body_class}}" data-categories="{{{categories_json}}}" data-csrf="{{{csrf_token}}}">
+<a class="visually-hidden" href="#main">Skip to main content</a>
+
+<div class="admin-shell">
+  <aside class="admin-sidebar" aria-label="Administration navigation">
+    <a class="admin-brand" href="/admin">
+      <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#c74219"/><text x="16" y="22" text-anchor="middle" font-size="16" fill="#fff">T</text></svg>
+      <span>{{brand}} staff</span>
+    </a>
+    <nav class="admin-nav">
+      <a class="admin-nav-link" href="/admin/dashboard" data-nav="dashboard">Dashboard</a>
+      <a class="admin-nav-link" href="/admin/orders" data-nav="orders">Orders</a>
+      <a class="admin-nav-link admin-nav-link-active" href="/admin/products" data-nav="products" aria-current="page">Products</a>
+      <a class="admin-nav-link" href="/admin/categories" data-nav="categories">Categories</a>
+      <a class="admin-nav-link" href="/admin/reports" data-nav="reports">Cost reports</a>
+      <a class="admin-nav-link" href="/admin" data-nav="menu">Administration menu</a>
+      <a class="admin-nav-link" href="/" target="_blank" rel="noopener">View shop</a>
+    </nav>
+    <div class="admin-sidebar-footer">
+      <span class="admin-username" title="{{username}}">{{username}}</span>
+      <form method="post" action="/admin/logout">
+        <button class="btn btn-sm btn-danger" type="submit">Log out</button>
+      </form>
+    </div>
+  </aside>
+
+  <main class="admin-main" id="main">
+    <h1 class="admin-page-title">Products</h1>
+    <p class="admin-page-hint">Changes take effect in the public menu immediately. Products that already appear in orders are archived, never physically deleted, so historical reports stay correct.</p>
+
+    <div class="toolbar" data-products-toolbar>
+      <div class="field toolbar-field">
+        <label class="field-label visually-hidden" for="product-search">Search products</label>
+        <input class="field-input" id="product-search" type="search" placeholder="Search by name&hellip;" data-search-input>
+      </div>
+      <div class="field toolbar-field">
+        <label class="field-label visually-hidden" for="product-category-filter">Category</label>
+        <select class="field-input" id="product-category-filter" data-category-filter>
+          <option value="">All categories</option>
+        </select>
+      </div>
+      <div class="field toolbar-field">
+        <label class="field-label visually-hidden" for="product-availability-filter">Availability</label>
+        <select class="field-input" id="product-availability-filter" data-availability-filter>
+          <option value="">Active products</option>
+          <option value="available">Available</option>
+          <option value="unavailable">Unavailable</option>
+          <option value="archived">Archived</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="button" data-new-product>New product</button>
+    </div>
+
+    <div class="data-table-wrap">
+      <table class="data-table" data-products-table>
+        <thead>
+          <tr>
+            <th scope="col"><button class="sort-button" type="button" data-sort="name">Name <span class="sort-arrow" aria-hidden="true"></span></button></th>
+            <th scope="col"><button class="sort-button" type="button" data-sort="category">Category <span class="sort-arrow" aria-hidden="true"></span></button></th>
+            <th scope="col" class="numeric"><button class="sort-button" type="button" data-sort="unit_cost">Unit cost <span class="sort-arrow" aria-hidden="true"></span></button></th>
+            <th scope="col" class="numeric"><button class="sort-button" type="button" data-sort="sale_price">Sale price <span class="sort-arrow" aria-hidden="true"></span></button></th>
+            <th scope="col" class="numeric"><button class="sort-button" type="button" data-sort="margin">Margin <span class="sort-arrow" aria-hidden="true"></span></button></th>
+            <th scope="col">Availability</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody data-products-body>
+          <tr class="data-empty-row"><td colspan="7"><span class="skeleton" data-skeleton>Loading products&hellip;</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="table-summary" data-products-summary role="status" aria-live="polite"></p>
+    <div class="pagination" data-products-pagination hidden>
+      <button class="btn btn-sm btn-secondary" type="button" data-prev-page>&larr; Previous</button>
+      <span class="pagination-status" data-pagination-status></span>
+      <button class="btn btn-sm btn-secondary" type="button" data-next-page>Next &rarr;</button>
+    </div>
+
+    <div class="empty-state" data-products-empty hidden>
+      <p class="empty-state-text">No products match the current filters.</p>
+    </div>
+    <div class="error-state" data-products-error hidden>
+      <p class="error-state-text" data-products-error-text></p>
+      <button class="btn btn-secondary btn-sm" type="button" data-retry>Retry</button>
+    </div>
+  </main>
+</div>
+
+<!-- Create / edit product modal -->
+<div class="modal-overlay" data-product-modal hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title">
+    <div class="modal-header">
+      <h2 class="modal-title" id="product-modal-title" data-modal-title>New product</h2>
+      <button class="modal-close" type="button" data-modal-close aria-label="Close dialog">&times;</button>
+    </div>
+    <form class="modal-form" data-product-form novalidate>
+      <input type="hidden" name="id" data-form-id>
+      <div class="field">
+        <label class="field-label" for="product-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input class="field-input" id="product-name" name="name" type="text" maxlength="200" required autocomplete="off">
+        <p class="field-error" data-error-for="name" hidden></p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="product-description">Description</label>
+        <textarea class="field-input" id="product-description" name="description" rows="3"></textarea>
+        <p class="field-error" data-error-for="description" hidden></p>
+      </div>
+      <div class="field">
+        <label class="field-label" for="product-category">Category <span class="required-mark" aria-hidden="true">*</span></label>
+        <select class="field-input" id="product-category" name="category_id" required data-form-category>
+          <option value="">Choose a category&hellip;</option>
+        </select>
+        <p class="field-error" data-error-for="category_id" hidden></p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="product-unit-cost">Unit cost (€) <span class="required-mark" aria-hidden="true">*</span></label>
+          <input class="field-input" id="product-unit-cost" name="unit_cost" type="text" inputmode="decimal" placeholder="0.00" required>
+          <p class="field-error" data-error-for="unit_cost" hidden></p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="product-sale-price">Sale price (€) <span class="required-mark" aria-hidden="true">*</span></label>
+          <input class="field-input" id="product-sale-price" name="sale_price" type="text" inputmode="decimal" placeholder="0.00" required>
+          <p class="field-error" data-error-for="sale_price" hidden></p>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="product-display-order">Display order</label>
+          <input class="field-input" id="product-display-order" name="display_order" type="text" inputmode="numeric" value="0">
+          <p class="field-error" data-error-for="display_order" hidden></p>
+        </div>
+        <div class="field field-switch">
+          <span class="field-label" id="product-available-label">Availability</span>
+          <label class="switch">
+            <input type="checkbox" name="available" data-form-available checked>
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-text">Available in the public menu</span>
+          </label>
+        </div>
+      </div>
+      <p class="form-level-error" data-form-level-error hidden role="alert"></p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" type="button" data-modal-close>Cancel</button>
+        <button class="btn btn-primary" type="submit" data-submit-button>Save product</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete / archive confirmation -->
+<div class="modal-overlay" data-confirm-modal hidden>
+  <div class="modal modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="modal-header">
+      <h2 class="modal-title" id="confirm-title">Delete product</h2>
+      <button class="modal-close" type="button" data-confirm-cancel aria-label="Cancel">&times;</button>
+    </div>
+    <p class="modal-text" id="confirm-text" data-confirm-text></p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" type="button" data-confirm-cancel>Cancel</button>
+      <button class="btn btn-danger" type="button" data-confirm-accept data-confirm-label>Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" role="status" aria-live="polite" data-toast hidden></div>
+<script src="/static/js/common.js"></script>
+<script src="/static/js/products.js"></script>
+</body>
+</html>

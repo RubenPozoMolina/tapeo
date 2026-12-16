@@ -94,16 +94,35 @@ mod tests {
 
     #[test]
     fn missing_database_url_is_reported() {
-        // Ensure the variable is absent for this test process.
-        unsafe_env_remove("DATABASE_URL");
+        // Remember and restore the ambient value: lib unit tests run inside the
+        // same process as every other #[cfg(test)] test, and integration tests
+        // spawn the server binary as a child process that reads DATABASE_URL.
+        let saved = std::env::var("DATABASE_URL").ok();
+        std::env::remove_var("DATABASE_URL");
         let result = Config::from_env();
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("DATABASE_URL"));
+        if let Some(value) = saved {
+            std::env::set_var("DATABASE_URL", value);
+        }
     }
 
-    // Environment mutation is process-global; guard with a mutex-free single test.
-    fn unsafe_env_remove(key: &str) {
-        // SAFETY-free: remove_var returns the removed value; discard it.
-        std::env::remove_var(key);
+    #[test]
+    fn short_session_secret_is_reported() {
+        let saved_url = std::env::var("DATABASE_URL").ok();
+        let saved_secret = std::env::var("SESSION_SECRET").ok();
+        std::env::set_var("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/postgres");
+        std::env::set_var("SESSION_SECRET", "short");
+        let result = Config::from_env();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("SESSION_SECRET"));
+        match saved_url {
+            Some(value) => std::env::set_var("DATABASE_URL", value),
+            None => std::env::remove_var("DATABASE_URL"),
+        }
+        match saved_secret {
+            Some(value) => std::env::set_var("SESSION_SECRET", value),
+            None => std::env::remove_var("SESSION_SECRET"),
+        }
     }
 }
