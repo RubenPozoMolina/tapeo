@@ -32,18 +32,46 @@
   function renderChips() {
     const row = document.querySelector("[data-chip-row]");
     if (!row) return;
-    const chips = ["<button class=\"chip chip-active\" type=\"button\" data-chip=\"all\">All</button>"]
+    const chips = ["<button class=\"chip\" type=\"button\" data-chip=\"all\" aria-pressed=\"false\">All</button>"]
       .concat(categories.map((category) =>
-        `<button class="chip" type="button" data-chip="${category.id}">${Tapeo.escapeHtml(category.name)}</button>`
+        `<button class="chip" type="button" data-chip="${category.id}" aria-pressed="false">${Tapeo.escapeHtml(category.name)}</button>`
       ));
     row.innerHTML = chips.join("");
     row.addEventListener("click", (event) => {
       const chip = event.target.closest("[data-chip]");
       if (!chip) return;
+      const wasActive = chip.classList.contains("chip-active");
       activeCategory = chip.dataset.chip === "all" ? null : Number(chip.dataset.chip);
-      row.querySelectorAll(".chip").forEach((element) => element.classList.remove("chip-active"));
-      chip.classList.add("chip-active");
+      selectChip(chip);
       renderMenu();
+      if (wasActive) {
+        // The filter did not change, but the list is genuinely reloaded from
+        // the server; confirm that with a toast so the click always gives
+        // visible feedback instead of looking like a dead control.
+        refreshMenuFromServer();
+        Tapeo.toast("Menu refreshed.");
+      }
+    });
+    selectChip(row.querySelector("[data-chip=all]"));
+  }
+
+  /**
+   * Re-fetches the menu from the server and re-renders. Used when the user
+   * clicks the already active filter chip: the visible result is unchanged,
+   * but the list is genuinely refreshed, so the control never looks dead.
+   */
+  function refreshMenuFromServer() {
+    return loadMenu();
+  }
+
+  /** Highlights the filter chip for the currently active category. */
+  function selectChip(chip) {
+    const row = document.querySelector("[data-chip-row]");
+    if (!row) return;
+    row.querySelectorAll(".chip").forEach((element) => {
+      const active = element === chip;
+      element.classList.toggle("chip-active", active);
+      element.setAttribute("aria-pressed", active ? "true" : "false");
     });
   }
 

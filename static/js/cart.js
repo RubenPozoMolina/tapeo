@@ -144,7 +144,6 @@ const TapeoCart = (() => {
     const drawer = document.querySelector("[data-cart-drawer]");
     const overlay = document.querySelector("[data-cart-overlay]");
     if (!drawer || drawer.hidden) return;
-    drawer.classList.remove("cart-drawer-open");
     Tapeo.closeTopDialog();
     if (overlay) {
       overlay.classList.remove("cart-overlay-visible");

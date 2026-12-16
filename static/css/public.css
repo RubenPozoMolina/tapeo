@@ -474,14 +474,8 @@
   border-left: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   z-index: var(--z-drawer);
-  transform: translateX(105%);
-  transition: transform var(--transition);
   display: flex;
   flex-direction: column;
-}
-
-.cart-drawer-open {
-  transform: translateX(0);
 }
 
 .cart-drawer-header {
