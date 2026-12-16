@@ -70,7 +70,8 @@ tapeo/
 │   ├── 001_create_schema.sql    # schema: orders, order_items, users, categories,
 │   │                            #   products (incl. archived_at), audit_log, schema_migrations
 │   ├── 002_seed_menu.sql        # sample categories and products with unit_cost + sale_price
-│   └── 003_seed_admin.sql       # initial administrator (argon2 hash from env placeholder)
+│   ├── 003_seed_admin.sql       # initial administrator (argon2 hash from env placeholder)
+│   └── 004_menu_management.sql  # display_order / archive support for menu management
 ├── src/
 │   ├── main.rs                 # entry: load config → init logging → run server
 │   ├── lib.rs                  # library root shared with the integration tests
@@ -91,7 +92,6 @@ tapeo/
 │   ├── validation.rs           # order/product/category validation, field-by-field errors
 │   ├── session.rs              # in-memory session store (token → user, 12h TTL)
 │   ├── security.rs             # argon2id hash/verify, token generation, HTML escaping
-│   ├── audit.rs                # append-only audit trail of private mutations (who/what/when)
 │   ├── template.rs             # file-based {{key}} template engine (values pre-escaped)
 │   └── web.rs                  # request/response helpers: JSON, redirects, cookies, queries
 ├── templates/
@@ -113,15 +113,17 @@ tapeo/
 │   ├── js/
 │   │   ├── common.js           # money formatting, escaping, toasts, nav toggle
 │   │   ├── cart.js             # localStorage cart, drawer, summary
+│   │   ├── home.js             # home page behaviour (chips/nav polish)
 │   │   ├── menu.js             # fetch /api/menu, filter, search, add-to-cart, checkout
 │   │   ├── products.js         # product CRUD table: search/filter/sort/page, modal form,
 │   │   │                       #   quick availability toggle, archive/restore, confirm dialogs
 │   │   ├── categories.js       # category management UI
 │   │   └── admin.js            # status updates, reports rendering, CSV export
-│   └── img/                    # inline-SVG fallback assets (favicon, empty-state illustration)
+│   └── img/                    # inline SVG assets (icons rendered inline in templates)
 ├── tests/
 │   ├── integration.rs          # spawns the real binary against a throwaway PostgreSQL DB,
 │   │                           #   exercises the full HTTP surface end to end
+│   ├── menu_management.rs      # product & category management integration tests
 │   └── unit.rs                 # pure-function unit tests
 └── scripts/
     ├── smoke-test.sh           # end-to-end check against a running deployment
@@ -174,7 +176,7 @@ A static route table: `(method, path-pattern) → handler`. Path patterns suppor
 | POST | `/admin/orders/{id}/status` | Change status (received/preparing/ready/delivered/cancelled) |
 | GET | `/admin/reports` | Cost report page (date range) |
 | GET | `/api/reports/cost?from=&to=` | Cost report JSON (totals, by day, by product, by category) |
-| GET | `/api/reports/cost.csv?from=&to=` | CSV export |
+| GET | `/api/reports/cost/csv?from=&to=` | CSV export (dot-separated alias `cost.csv` is not routed) |
 
 **Private — product & category management** (session required; CSRF on every change; audited)
 
@@ -332,13 +334,14 @@ Pages follow the mandatory look-and-feel spec: sticky translucent header with in
 
 | Variable | Default (dev) | Purpose |
 |---|---|---|
-| `DATABASE_URL` | `postgres://tapeo:tapeo@localhost:5432/tapeo` | Postgres connection |
-| `LISTEN_ADDR` | `0.0.0.0:8080` | Bind address |
+| `DATABASE_URL` | `postgresql://tapeo:tapeo@localhost:5432/tapeo` | Postgres connection |
+| `HOST` / `PORT` or `LISTEN_ADDR` | `0.0.0.0` / `8080` | Bind address (`LISTEN_ADDR=host:port` wins if set) |
 | `ADMIN_USERNAME` | `admin` | Seeded administrator user |
 | `ADMIN_PASSWORD` | — (required for seeding) | Used to compute the Argon2 hash at seed time |
 | `SESSION_SECRET` | — (required) | HMAC pepper for session/CSRF tokens; app refuses to start without it |
-| `STATIC_PATH` | `./static` (image: `/app/static`) | Static files location |
-| `MIGRATIONS_PATH` | `./migrations` (image: `/app/migrations`) | Migrations location |
+| `STATIC_PATH` | `static` (image: `/app/static`) | Static files location |
+| `MIGRATIONS_PATH` | `migrations` (image: `/app/migrations`) | Migrations location |
+| `TEMPLATES_PATH` | `templates` (image: `/app/templates`) | Template files location |
 | `RUST_LOG` | `info` | Log level |
 | `COOKIE_SECURE` | `false` locally / `true` in compose | Secure cookie flag |
 
